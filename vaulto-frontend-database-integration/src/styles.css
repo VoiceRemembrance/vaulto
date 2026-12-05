@@ -946,6 +946,22 @@ main { position: relative; z-index: 1; min-height: calc(100vh - 76px); }
 }
 .chart { height: 295px; margin: 22px -6px 0; }
 .chart.short { height: 235px; }
+.analytics-page .chart-card { margin-top: 22px; padding: 28px; }
+.analytics-page .analytics-chart { height: 390px; margin-top: 26px; }
+.analytics-page .welcome { align-items: center; }
+.analytics-duration {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: #0d0d10;
+  color: #fff;
+}
+.analytics-duration select { min-width: 130px; border: 0; outline: 0; appearance: none; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.analytics-duration option { background: #111114; color: #fff; }
+.analytics-empty { margin: -8px 0 0; color: var(--text-soft); font-size: 13px; }
 .analytics-note {
   position: relative;
   overflow: hidden;
@@ -1149,6 +1165,10 @@ main { position: relative; z-index: 1; min-height: calc(100vh - 76px); }
   .chart-card { padding: 18px 14px; }
   .chart { height: 250px; }
   .chart.short { height: 215px; }
+  .analytics-page .chart-card { padding: 20px 16px; }
+  .analytics-page .analytics-chart { height: 330px; }
+  .analytics-page .welcome { align-items: flex-start; }
+  .analytics-duration { align-self: flex-start; max-width: 100%; }
   .disclaimer { align-items: flex-start; }
 }
 

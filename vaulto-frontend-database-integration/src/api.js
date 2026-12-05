@@ -26,6 +26,7 @@ export const api = {
   settings: () => request('/api/settings'),
   updateSettings: payload => request('/api/settings', {method:'PUT',body:JSON.stringify(payload)}),
   monthlyCategorySettings: month => request(`/api/settings/monthly?month=${encodeURIComponent(month)}`),
+  monthlyCategoryHistory: (startYear, endYear) => request(`/api/settings/monthly/history?start_year=${encodeURIComponent(startYear)}&end_year=${encodeURIComponent(endYear)}`),
   updateMonthlyCategorySettings: (month, payload) => request(`/api/settings/monthly?month=${encodeURIComponent(month)}`, {method:'PUT',body:JSON.stringify(payload)}),
   transactions: () => request('/api/transactions'),
   createTransaction: payload => request('/api/transactions', {method:'POST',body:JSON.stringify(payload)}),
