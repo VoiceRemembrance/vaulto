@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from decimal import Decimal
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Numeric, String, Text, text
+from sqlalchemy import Boolean, CheckConstraint, DateTime, Float, ForeignKey, Numeric, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db import Base
 
@@ -50,6 +50,47 @@ class UserSettings(Base):
     emergency_name: Mapped[str] = mapped_column(String(40), default="Emergency Fund", server_default=text("'Emergency Fund'"))
 
     user: Mapped[User] = relationship(back_populates="settings")
+
+
+class MonthlyCategorySettings(Base):
+    __tablename__ = "monthly_category_settings"
+    __table_args__ = (
+        UniqueConstraint("user_id", "year", "month", name="uq_monthly_category_settings_user_month"),
+        CheckConstraint("year BETWEEN 1 AND 9999", name="ck_monthly_category_settings_year"),
+        CheckConstraint("month BETWEEN 1 AND 12", name="ck_monthly_category_settings_month"),
+        CheckConstraint("expense_percentage BETWEEN 0 AND 100", name="ck_monthly_category_settings_expense_range"),
+        CheckConstraint("savings_percentage BETWEEN 0 AND 100", name="ck_monthly_category_settings_savings_range"),
+        CheckConstraint("investment_percentage BETWEEN 0 AND 100", name="ck_monthly_category_settings_investment_range"),
+        CheckConstraint("emergency_percentage BETWEEN 0 AND 100", name="ck_monthly_category_settings_emergency_range"),
+        CheckConstraint(
+            "expense_percentage + savings_percentage + investment_percentage + emergency_percentage = 100",
+            name="ck_monthly_category_settings_percentages_total",
+        ),
+        CheckConstraint(
+            "length(trim(expense_name)) > 0 AND length(trim(savings_name)) > 0 "
+            "AND length(trim(investment_name)) > 0 AND length(trim(emergency_name)) > 0",
+            name="ck_monthly_category_settings_names_nonempty",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    year: Mapped[int] = mapped_column()
+    month: Mapped[int] = mapped_column()
+    expense_percentage: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    savings_percentage: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    investment_percentage: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    emergency_percentage: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    expense_name: Mapped[str] = mapped_column(String(40))
+    savings_name: Mapped[str] = mapped_column(String(40))
+    investment_name: Mapped[str] = mapped_column(String(40))
+    emergency_name: Mapped[str] = mapped_column(String(40))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
 
 
 class Transaction(Base):

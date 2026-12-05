@@ -122,3 +122,29 @@ class UserSettingsUpdate(BaseModel):
 
 class UserSettingsOut(UserSettingsUpdate):
     model_config = ConfigDict(from_attributes=True, extra="forbid")
+
+
+class MonthlyCategorySettingsUpdate(UserSettingsUpdate):
+    @model_validator(mode="after")
+    def validate_unique_category_names(self):
+        names = [
+            " ".join(getattr(self, f"{key}_name").split()).casefold()
+            for key in ("expense", "savings", "investment", "emergency")
+        ]
+        if len(set(names)) != len(names):
+            raise ValueError("Category names must be unique within the selected month")
+        return self
+
+
+class MonthlyCategorySettingsOut(BaseModel):
+    year: int
+    month: int
+    expense_percentage: Decimal
+    savings_percentage: Decimal
+    investment_percentage: Decimal
+    emergency_percentage: Decimal
+    expense_name: str
+    savings_name: str
+    investment_name: str
+    emergency_name: str
+    model_config = ConfigDict(from_attributes=True)

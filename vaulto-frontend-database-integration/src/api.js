@@ -25,6 +25,8 @@ export const api = {
   me: () => request('/api/auth/me'),
   settings: () => request('/api/settings'),
   updateSettings: payload => request('/api/settings', {method:'PUT',body:JSON.stringify(payload)}),
+  monthlyCategorySettings: month => request(`/api/settings/monthly?month=${encodeURIComponent(month)}`),
+  updateMonthlyCategorySettings: (month, payload) => request(`/api/settings/monthly?month=${encodeURIComponent(month)}`, {method:'PUT',body:JSON.stringify(payload)}),
   transactions: () => request('/api/transactions'),
   createTransaction: payload => request('/api/transactions', {method:'POST',body:JSON.stringify(payload)}),
   deleteTransaction: id => request(`/api/transactions/${encodeURIComponent(id)}`, {method:'DELETE'}),

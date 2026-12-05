@@ -1,14 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, saveToken, getToken, clearToken } from './api.js';
-import SettingsPage from './SettingsPage.jsx';
 import { DEFAULT_SETTINGS, getBuckets } from './settings.js';
 import { AnimatedValue, ToastBanner, useCardSpotlight } from './components/InteractiveEffects.jsx';
-import './settings.css';
 import {
   ArrowDownLeft, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesCombined, Check,
-  ChevronDown, CreditCard, Eye, EyeOff, IndianRupee, Landmark, LayoutDashboard, LogOut,
-  Menu, Plus, PiggyBank, ReceiptText, Settings, ShieldCheck, ShoppingBag, Smartphone,
+  ChevronDown, CreditCard, Edit2, Eye, EyeOff, IndianRupee, Landmark, LayoutDashboard, LogOut,
+  Menu, Plus, PiggyBank, ReceiptText, ShieldCheck, ShoppingBag, Smartphone,
   TrendingUp, Trash2, Wallet, X,
 } from 'lucide-react';
 import {
@@ -168,7 +166,6 @@ function Header({ page, navigate, user, logout, menuOpen, setMenuOpen }) {
   const links = [
     { id: 'overview', label: 'Overview', Icon: LayoutDashboard },
     { id: 'analytics', label: 'Analytics', Icon: ChartNoAxesCombined },
-    { id: 'settings', label: 'Settings', Icon: Settings },
   ];
   const goTo = nextPage => {
     navigate(nextPage);
@@ -217,7 +214,7 @@ function Ring({ value, color }) {
   </svg><div><b>{Math.round(value)}%</b><small>of goal</small></div></div>;
 }
 
-function BucketCard({ bucket, target, total, add, remove, onInspect }) {
+function BucketCard({ bucket, target, total, add, onEdit, onInspect }) {
   const done = Math.max(0, total);
   const progress = target ? done / target * 100 : 0;
   const remaining = Math.max(0, target - done);
@@ -241,7 +238,7 @@ function BucketCard({ bucket, target, total, add, remove, onInspect }) {
     <div className="bucket-foot"><span>{remaining ? `${money(remaining)} to go` : 'Monthly target reached'}</span><b>{Math.round(progress)}%</b></div>
     <div className="bucket-buttons" onClick={event => event.stopPropagation()}>
       <button onClick={() => add(bucket, 'add')}><Plus size={14}/> Add entry</button>
-      <button onClick={() => remove(bucket, 'remove')}><ArrowDownLeft size={14}/> Remove</button>
+      <button onClick={() => onEdit(bucket)}><Edit2 size={14}/> Edit</button>
     </div>
   </article>;
 }
@@ -508,7 +505,94 @@ function EntryDetailModal({ entry, bucket, income, close, onDelete }) {
   );
 }
 
-function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, del, busy, error, user }) {
+function EditCategoryModal({ category, buckets, month, close, onSave }) {
+  const [draft, setDraft] = useState(() => buckets.map(bucket => ({ id: bucket.id, name: bucket.name, percentage: String(bucket.pct) })));
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const onKeyDown = event => { if (event.key === 'Escape' && !saving) close(); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [close, saving]);
+
+  const names = draft.map(item => item.name.trim().replace(/\s+/g, ' ').toLocaleLowerCase());
+  const namesValid = draft.every(item => item.name.trim().length > 0 && item.name.trim().length <= 40)
+    && new Set(names).size === names.length;
+  const percentagesValid = draft.every(item => {
+    const value = item.percentage.trim();
+    return value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 100
+      && /^\d{1,3}(?:\.\d{1,2})?$/.test(value);
+  });
+  const total = percentagesValid ? draft.reduce((sum, item) => sum + Number(item.percentage), 0) : NaN;
+  const difference = percentagesValid ? Math.round((100 - total) * 100) / 100 : null;
+  const allocationValid = percentagesValid && Math.abs(difference) < 0.000001;
+  const canSave = namesValid && allocationValid && !saving;
+  const update = (id, field, value) => setDraft(current => current.map(item => item.id === id ? { ...item, [field]: value } : item));
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!canSave) return;
+    setError('');
+    setSaving(true);
+    const payload = {};
+    draft.forEach(item => {
+      payload[`${item.id}_name`] = item.name.trim().replace(/\s+/g, ' ');
+      payload[`${item.id}_percentage`] = Number(item.percentage);
+    });
+    try {
+      await onSave(month, payload);
+      close();
+    } catch (saveError) {
+      setError(saveError.message || 'Unable to save this month’s category configuration.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return createPortal(
+    <div className="modal-bg" onMouseDown={event => { if (!saving) close(); }}>
+      <div className="modal modal-pop category-editor-modal" role="dialog" aria-modal="true" aria-labelledby="category-editor-title" onMouseDown={event => event.stopPropagation()}>
+        <div className="modal-head">
+          <div className={`bucket-icon ${category.tint}`}><category.Icon size={19}/></div>
+          <div><h3 id="category-editor-title">Edit monthly categories</h3><small>{monthName(month)} · {category.name}</small></div>
+          <button className="close" type="button" aria-label="Close category editor" onClick={close} disabled={saving}><X/></button>
+        </div>
+        <form onSubmit={submit}>
+          <p className="category-editor-copy">Edit category names and the complete allocation split for this month. Other months stay unchanged.</p>
+          <div className="category-editor-total">
+            <span>Allocation total</span>
+            <b className={allocationValid ? 'valid' : 'invalid'}>{Number.isFinite(total) ? `${total.toFixed(2)}%` : '—'}</b>
+          </div>
+          {percentagesValid && !allocationValid && <p className="category-editor-difference" role="status">
+            {difference > 0 ? `${difference.toFixed(2)}% remains to allocate.` : `${Math.abs(difference).toFixed(2)}% over the 100% limit.`}
+          </p>}
+          <div className="category-editor-list">
+            {draft.map(item => {
+              const itemBucket = buckets.find(bucket => bucket.id === item.id);
+              const ItemIcon = itemBucket.Icon;
+              return <div className="category-editor-row" key={item.id}>
+                <span className={`category-editor-icon ${itemBucket.tint}`}><ItemIcon size={16}/></span>
+                <label><span>Category name</span><input maxLength="40" value={item.name} onChange={event => update(item.id, 'name', event.target.value)} aria-label={`${itemBucket.name} category name`}/></label>
+                <label className="category-editor-percentage"><span>Allocation</span><div><input type="number" min="0" max="100" step="0.01" value={item.percentage} onChange={event => update(item.id, 'percentage', event.target.value)} aria-label={`${itemBucket.name} allocation percentage`}/><b>%</b></div></label>
+              </div>;
+            })}
+          </div>
+          {!namesValid && <p className="error" role="alert">Names must be non-empty, at most 40 characters, and unique ignoring case and extra spaces.</p>}
+          {percentagesValid === false && <p className="error" role="alert">Enter percentages from 0 to 100 with up to two decimal places.</p>}
+          {error && <p className="error" role="alert">{error}</p>}
+          <div className="modal-actions">
+            <button type="button" className="cancel" onClick={close} disabled={saving}>Cancel</button>
+            <button type="submit" className="primary" disabled={!canSave}>{saving ? 'Saving…' : 'Save changes'} <ArrowUpRight size={15}/></button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEditCategory, del, busy, error, user }) {
   const selectedYear = Number(month.slice(0, 4));
   const selectedMonthValue = month.slice(5, 7);
   const today = new Date();
@@ -517,7 +601,7 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, del,
   const years = Array.from({ length: currentYear - 1899 }, (_, index) => currentYear - index);
   const income = Number(data.income[month] || 0);
   const currentTotals = totals(data.entries, month);
-  const targets = month === currentMonth ? data.targets : allocationTargets(income, buckets);
+  const targets = allocationTargets(income, buckets);
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(String(income));
   const [savingIncome, setSavingIncome] = useState(false);
@@ -592,7 +676,7 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, del,
     </div><div className="income-stats"><div><small>Allocated so far</small><b><AnimatedValue value={allocatedTotal} format={money}/></b></div></div><span className="rupee-art">$</span></section>
 
     <div className="section-title"><div><small>YOUR PERSONAL ALLOCATION PLAN</small><h2>Your monthly buckets</h2><p>Recommended amounts based on your income. Click any card to inspect details or log an entry.</p></div></div>
-    <div className="bucket-grid">{buckets.map(bucket => <BucketCard key={bucket.id} bucket={bucket} income={income} target={Number(targets[bucket.id] || 0)} total={currentTotals[bucket.id]} add={open} remove={open} onInspect={setInspectBucket}/>)}</div>
+    <div className="bucket-grid">{buckets.map(bucket => <BucketCard key={bucket.id} bucket={bucket} income={income} target={Number(targets[bucket.id] || 0)} total={currentTotals[bucket.id]} add={open} onEdit={onEditCategory} onInspect={setInspectBucket}/>)}</div>
 
     <section className="activity-panel spotlight-card">
       <div className="activity-heading">
@@ -711,12 +795,13 @@ export default function App() {
   const [selectedMonth, setSelectedMonth] = useState(currentMonth);
   const [page, setPage] = useState('overview');
   const [modal, setModal] = useState(null);
+  const [editingCategory, setEditingCategory] = useState(null);
   const [menu, setMenu] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [settingsDirty, setSettingsDirty] = useState(false);
   const [toast, setToast] = useState(null);
   const toastTimerRef = useRef(null);
+  const monthRequestRef = useRef(0);
   const buckets = useMemo(() => getBuckets(settings), [settings]);
 
   const showToast = useCallback((title, subtitle = '', tone = 'success') => {
@@ -755,11 +840,16 @@ export default function App() {
     }
   }
 
-  async function loadSettings() {
+  async function loadMonthSettings(month) {
     setError('');
-    const savedSettings = await api.settings();
+    const savedSettings = await api.monthlyCategorySettings(month);
     setSettings(savedSettings);
     setSettingsLoaded(true);
+    return savedSettings;
+  }
+
+  async function loadSettings() {
+    await loadMonthSettings(selectedMonth);
     await loadFinancialData();
   }
 
@@ -771,13 +861,13 @@ export default function App() {
       if (!active) return;
       setUser(currentUser);
       try {
-        const savedSettings = await api.settings();
+        const savedSettings = await api.monthlyCategorySettings(selectedMonth);
         if (!active) return;
         setSettings(savedSettings);
         setSettingsLoaded(true);
         await loadFinancialData();
       } catch (requestError) {
-        if (active) setError(requestError.message || 'Unable to load your settings.');
+        if (active) setError(requestError.message || 'Unable to load your monthly category configuration.');
       }
     }).catch(() => {
       if (active) { clearToken(); setUser(null); }
@@ -789,13 +879,13 @@ export default function App() {
     setUser(currentUser);
     setError('');
     try {
-      const savedSettings = await api.settings();
+      const savedSettings = await api.monthlyCategorySettings(selectedMonth);
       setSettings(savedSettings);
       setSettingsLoaded(true);
       await loadFinancialData();
       showToast(`Welcome back, ${currentUser.name.split(' ')[0]}`, 'Your pocket money dashboard is ready.', 'sparkle');
     } catch (requestError) {
-      setError(requestError.message || 'Unable to load your settings.');
+      setError(requestError.message || 'Unable to load your monthly category configuration.');
     }
   }
 
@@ -803,48 +893,45 @@ export default function App() {
     try {
       await loadSettings();
     } catch (requestError) {
-      setError(requestError.message || 'Unable to load your settings.');
+      setError(requestError.message || 'Unable to load your monthly category configuration.');
     }
   }
 
   async function logout() {
-    if (settingsDirty && !window.confirm('You have unsaved settings. Sign out and discard them?')) return;
     clearToken();
     setUser(null);
     setSettings(DEFAULT_SETTINGS);
     setSettingsLoaded(false);
-    setSettingsDirty(false);
     setData({ income: {}, entries: [], targets: {} });
+    setEditingCategory(null);
     setSelectedMonth(currentMonth);
     setError('');
   }
 
   function navigate(nextPage) {
-    if (nextPage !== page && settingsDirty && !window.confirm('Discard your unsaved settings changes?')) return;
     setPage(nextPage);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  const onSettingsDirtyChange = useCallback(dirty => setSettingsDirty(dirty), []);
-  useEffect(() => {
-    if (!settingsDirty) return undefined;
-    const warn = event => { event.preventDefault(); event.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [settingsDirty]);
-
-  async function saveSettings(payload) {
-    const saved = await api.updateSettings(payload);
-    setSettings(saved);
-    await loadFinancialData();
-    showToast('Plan updated', 'Your allocation split is now active.', 'sparkle');
-    return saved;
+  async function selectMonth(month) {
+    if (month === selectedMonth) return;
+    const requestId = ++monthRequestRef.current;
+    setError('');
+    try {
+      const savedSettings = await api.monthlyCategorySettings(month);
+      if (requestId !== monthRequestRef.current) return;
+      setSettings(savedSettings);
+      setSelectedMonth(month);
+    } catch (requestError) {
+      if (requestId === monthRequestRef.current) setError(requestError.message || 'Unable to load that month’s category configuration.');
+    }
   }
 
-  async function restoreSettings() {
-    const saved = await saveSettings(DEFAULT_SETTINGS);
-    showToast('Defaults restored', 'Your buckets are back to the recommended split.');
-    return saved;
+  async function saveMonthSettings(month, payload) {
+    const savedSettings = await api.updateMonthlyCategorySettings(month, payload);
+    if (month === selectedMonth) setSettings(savedSettings);
+    showToast('Monthly categories saved', `${monthName(month)} configuration updated.`, 'sparkle');
+    return savedSettings;
   }
 
   async function saveEntry(entry) {
@@ -897,19 +984,19 @@ export default function App() {
 
   if (!authChecked) return <div className="auth"><section className="auth-panel"><div className="auth-inner"><Brand/><p className="muted">Connecting securely to Vaulto…</p></div></section></div>;
   if (!user) return <Auth done={handleAuth}/>;
-  if (!settingsLoaded) return <div className="auth"><section className="auth-panel"><div className="auth-inner"><Brand/><h2>Loading your settings</h2>{error && <p className="error" role="alert">{error}</p>}<button className="primary" onClick={retrySettings}>Retry <ArrowUpRight size={15}/></button></div></section></div>;
+  if (!settingsLoaded) return <div className="auth"><section className="auth-panel"><div className="auth-inner"><Brand/><h2>Loading your monthly plan</h2>{error && <p className="error" role="alert">{error}</p>}<button className="primary" onClick={retrySettings}>Retry <ArrowUpRight size={15}/></button></div></section></div>;
 
   return <div className="app">
     <Header page={page} navigate={navigate} user={user} logout={logout} menuOpen={menu} setMenuOpen={setMenu}/>
     <main>
       {error && page !== 'overview' && <p className="error app-error" role="alert">{error}</p>}
       <div key={page} className="page-stage">
-        {page === 'overview' && <Overview data={data} buckets={buckets} month={selectedMonth} onMonthChange={setSelectedMonth} onSetIncome={setIncome} open={(bucket, mode) => setModal({ bucket, mode })} del={deleteEntry} busy={busy} error={error} user={user}/>}
+        {page === 'overview' && <Overview data={data} buckets={buckets} month={selectedMonth} onMonthChange={selectMonth} onSetIncome={setIncome} open={(bucket, mode) => setModal({ bucket, mode })} onEditCategory={setEditingCategory} del={deleteEntry} busy={busy} error={error} user={user}/>}
         {page === 'analytics' && <Analytics data={data} buckets={buckets}/>}
-        {page === 'settings' && <SettingsPage settings={settings} onSave={saveSettings} onRestore={restoreSettings} onDirtyChange={onSettingsDirtyChange}/>}
       </div>
     </main>
     {modal && <EntryModal bucket={modal.bucket} mode={modal.mode} month={selectedMonth} close={() => setModal(null)} save={saveEntry}/>}
+    {editingCategory && <EditCategoryModal category={editingCategory} buckets={buckets} month={selectedMonth} close={() => setEditingCategory(null)} onSave={saveMonthSettings}/>}
     <ToastBanner toast={toast} onDismiss={() => setToast(null)}/>
   </div>;
 }
