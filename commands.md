@@ -8,7 +8,7 @@ git add -A
 
 git diff --cached --name-only
 
-git commit -m "Scroll based animations"
+git commit -m "Scroll based animations 3.0 "
 
 git push origin HEAD
 

@@ -58,12 +58,51 @@ export function ScrollRevealEffects() {
       stageMedia = null;
       if (!stage) return;
       stageMedia = gsap.matchMedia(stage);
+      const addScrub = (targets, trigger, from, to, scrub = 0.65, stagger = 0) => {
+        const elements = gsap.utils.toArray(targets);
+        if (!elements.length) return;
+        gsap.fromTo(elements, from, {
+          ...to,
+          ease: 'none',
+          stagger,
+          scrollTrigger: { trigger, start: 'top bottom', end: 'bottom top', scrub, invalidateOnRefresh: true },
+        });
+      };
       stageMedia.add('(prefers-reduced-motion: no-preference)', () => {
         stage.querySelectorAll('.welcome h1').forEach(heading => addReveal(heading, heading));
         stage.querySelectorAll('.income-card, .section-title, .activity-panel, .preview, .auth-inner').forEach(element => addReveal(element, element));
         stage.querySelectorAll('.bucket-grid').forEach(group => addReveal(group.children, group, 0.09));
         stage.querySelectorAll('.analytics-page > .chart-card').forEach(card => addReveal(card, card, 0));
         return clearPending;
+      });
+      stageMedia.add('(min-width: 761px) and (prefers-reduced-motion: no-preference)', () => {
+        stage.querySelectorAll('.welcome h1, .section-title > div, .chart-head > div').forEach(heading => {
+          addScrub(heading, heading,
+            { '--scroll-shift-y': '14px', '--scroll-scale': 0.99 },
+            { '--scroll-shift-y': '-14px', '--scroll-scale': 1.01 });
+        });
+        stage.querySelectorAll('.income-card, .activity-panel, .analytics-page > .chart-card').forEach(card => {
+          addScrub(card, card,
+            { '--scroll-shift-y': '18px', '--scroll-scale': 0.985 },
+            { '--scroll-shift-y': '-18px', '--scroll-scale': 1.012 });
+        });
+        stage.querySelectorAll('.bucket-grid').forEach(group => {
+          addScrub(group.children, group,
+            { '--scroll-shift-y': '18px', '--scroll-scale': 0.985 },
+            { '--scroll-shift-y': '-18px', '--scroll-scale': 1.012 }, 0.7, 0.08);
+        });
+      });
+      stageMedia.add('(max-width: 760px) and (prefers-reduced-motion: no-preference)', () => {
+        stage.querySelectorAll('.welcome h1, .section-title > div, .chart-head > div').forEach(heading => {
+          addScrub(heading, heading,
+            { '--scroll-shift-y': '6px', '--scroll-scale': 0.995 },
+            { '--scroll-shift-y': '-6px', '--scroll-scale': 1.005 });
+        });
+        stage.querySelectorAll('.income-card, .activity-panel, .analytics-page > .chart-card, .bucket-grid .bucket').forEach(card => {
+          addScrub(card, card,
+            { '--scroll-shift-y': '8px', '--scroll-scale': 0.995 },
+            { '--scroll-shift-y': '-8px', '--scroll-scale': 1.005 });
+        });
       });
       window.clearTimeout(refreshTimer);
       refreshTimer = window.setTimeout(() => ScrollTrigger.refresh(), 60);
@@ -82,9 +121,28 @@ export function ScrollRevealEffects() {
             invalidateOnRefresh: true,
           },
         });
-        parallax.to('.background-vignette', { y: -44, ease: 'none' }, 0)
-          .to('.nexora-orbits', { y: 38, x: 12, ease: 'none' }, 0)
-          .to('.background-noise', { y: -14, ease: 'none' }, 0);
+        parallax.to('.background-vignette', { y: -70, x: 32, ease: 'none' }, 0)
+          .to('.background-grid', { y: 36, x: -14, ease: 'none' }, 0)
+          .to('.nexora-orbits', { y: 58, x: 22, ease: 'none' }, 0)
+          .to('.background-noise', { y: -24, ease: 'none' }, 0)
+          .to('.ember-particles', { y: -48, x: -18, ease: 'none' }, 0)
+          .to('.floating-dollars', { y: 76, x: 24, ease: 'none' }, 0);
+      });
+      backgroundMedia.add('(max-width: 760px) and (prefers-reduced-motion: no-preference)', () => {
+        const parallax = gsap.timeline({
+          scrollTrigger: {
+            trigger: document.documentElement,
+            start: 0,
+            end: 'max',
+            scrub: 0.8,
+            invalidateOnRefresh: true,
+          },
+        });
+        parallax.to('.background-vignette', { y: -30, x: 12, ease: 'none' }, 0)
+          .to('.background-grid', { y: 16, x: -6, ease: 'none' }, 0)
+          .to('.nexora-orbits', { y: 24, x: 8, ease: 'none' }, 0)
+          .to('.ember-particles', { y: -20, x: -6, ease: 'none' }, 0)
+          .to('.floating-dollars', { y: 32, x: 8, ease: 'none' }, 0);
       });
     };
 

@@ -30,6 +30,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [role="button
 
 .animated-value { font-variant-numeric: tabular-nums; }
 
+/* Separate transform properties let scrubbed scroll motion compose with card hover transforms. */
+.income-card, .bucket, .activity-panel, .chart-card {
+  translate: 0 var(--scroll-shift-y, 0px);
+  scale: var(--scroll-scale, 1);
+  transform-origin: center center;
+}
+.welcome h1, .section-title > div, .chart-head > div {
+  translate: 0 var(--scroll-shift-y, 0px);
+  scale: var(--scroll-scale, 1);
+  transform-origin: left center;
+}
+
 /* Brand mark — sharp crimson mark + uppercase/tight geometric wordmark like Nexora */
 .brand {
   display: flex;
