@@ -8,9 +8,7 @@ git add -A
 
 git diff --cached --name-only
 
-git commit -m "Describe your completed feature"
-
-git pull --rebase origin main
+git commit -m "Scroll based animations"
 
 git push origin HEAD
 
