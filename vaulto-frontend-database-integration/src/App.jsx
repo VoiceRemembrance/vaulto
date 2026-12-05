@@ -4,6 +4,7 @@ import { api, saveToken, getToken, clearToken } from './api.js';
 import { DEFAULT_SETTINGS, getBuckets } from './settings.js';
 import { AnimatedValue, ToastBanner, useCardSpotlight } from './components/InteractiveEffects.jsx';
 import { useLenis } from 'lenis/react';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
   ArrowDownLeft, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesCombined, Check,
   ChevronDown, CreditCard, Edit2, Eye, EyeOff, IndianRupee, Landmark, LayoutDashboard, LogOut,
@@ -212,7 +213,7 @@ function Ring({ value, color }) {
   return <div className="ring"><svg viewBox="0 0 84 84">
     <circle cx="42" cy="42" r="35" className="ring-bg"/>
     <circle cx="42" cy="42" r="35" className="ring-val" style={{ stroke: color, strokeDasharray: circumference, strokeDashoffset: circumference * (1 - Math.min(100, value) / 100) }}/>
-  </svg><div><b>{Math.round(value)}%</b><small>of goal</small></div></div>;
+  </svg><div><b><AnimatedValue value={value} format={amount => `${Math.round(amount)}%`}/></b><small>of goal</small></div></div>;
 }
 
 function BucketCard({ bucket, target, total, add, onEdit, onInspect }) {
@@ -234,9 +235,9 @@ function BucketCard({ bucket, target, total, add, onEdit, onInspect }) {
   >
     <div className="bucket-top"><span className="bucket-icon"><Icon size={19}/></span><span className="allocation">{bucket.pct}% of income</span></div>
     <h3>{bucket.name}</h3>
-    <div className="bucket-numbers"><div><strong><AnimatedValue value={done} format={money}/></strong><small>of {money(target)} recommended</small></div><Ring value={progress} color={bucket.color}/></div>
+    <div className="bucket-numbers"><div><strong><AnimatedValue value={done} format={money}/></strong><small>of <AnimatedValue value={target} format={money}/> recommended</small></div><Ring value={progress} color={bucket.color}/></div>
     <div className="track"><i style={{ width: `${Math.min(100, progress)}%`, background: bucket.color, color: bucket.color }}/></div>
-    <div className="bucket-foot"><span>{remaining ? `${money(remaining)} to go` : 'Monthly target reached'}</span><b>{Math.round(progress)}%</b></div>
+    <div className="bucket-foot"><span>{remaining ? <><AnimatedValue value={remaining} format={money}/> to go</> : 'Monthly target reached'}</span><b><AnimatedValue value={progress} format={amount => `${Math.round(amount)}%`}/></b></div>
     <div className="bucket-buttons" onClick={event => event.stopPropagation()}>
       <button onClick={() => add(bucket, 'add')}><Plus size={14}/> Add entry</button>
       <button onClick={() => onEdit(bucket)}><Edit2 size={14}/> Edit</button>
@@ -780,6 +781,8 @@ const dateTimeline = ({ start, end }) => {
 
 function Analytics({ data, buckets }) {
   const [duration, setDuration] = useState('last-6');
+  const [chartMotionDisabled, setChartMotionDisabled] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [visibleCharts, setVisibleCharts] = useState(() => new Set());
   const [categoryHistory, setCategoryHistory] = useState({});
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState('');
@@ -788,6 +791,22 @@ function Analytics({ data, buckets }) {
     const values = new Set([new Date().getFullYear(), ...data.entries.map(entry => Number(String(entry.date).slice(0, 4))).filter(Number.isFinite)]);
     return [...values].sort((a, b) => b - a);
   }, [data.entries]);
+  useEffect(() => {
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const updateMotionPreference = () => setChartMotionDisabled(motionPreference.matches);
+    motionPreference.addEventListener?.('change', updateMotionPreference);
+    return () => motionPreference.removeEventListener?.('change', updateMotionPreference);
+  }, []);
+  useEffect(() => {
+    const cards = [...document.querySelectorAll('.analytics-page .chart-card')];
+    const triggers = cards.map((card, index) => ScrollTrigger.create({
+      trigger: card,
+      start: 'top 90%',
+      once: true,
+      onEnter: () => setVisibleCharts(previous => previous.has(index) ? previous : new Set([...previous, index])),
+    }));
+    return () => triggers.forEach(trigger => trigger.kill());
+  }, []);
   useEffect(() => {
     if (!years.length) return undefined;
     let active = true;
@@ -856,15 +875,15 @@ function Analytics({ data, buckets }) {
     <div className="welcome"><div><span className="eyebrow-pill"><i className="eyebrow-dot" aria-hidden="true"/> YOUR MONEY, OVER TIME</span><h1>Financial <em>analytics.</em></h1><p>Explore your actual income and transaction activity.</p></div>{durationSelector}</div>
     {historyError && <p className="error" role="alert">{historyError}</p>}
     <section className="chart-card spotlight-card"><div className="chart-head"><div><small>DAILY CATEGORY ACTIVITY</small><h2>Where your money goes</h2><p>Actual tracked amounts over the selected duration.</p></div><span className="chart-tag">INR · ₹</span></div>
-      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={charts.rows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}>{grid}<XAxis dataKey="date" axisLine={false} tickLine={false} tick={axisTick} tickFormatter={tickDate} interval={dayInterval} minTickGap={20}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={dateText} formatter={(value, name) => [money(value), name]} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/>{charts.categories.map(series => <Line key={series.dataKey} type="linear" dataKey={series.dataKey} name={series.label} stroke={series.color} strokeWidth={2.2} dot={false} activeDot={{ r: 5 }}/>)}</LineChart></ResponsiveContainer></div>
+      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><LineChart key={duration} data={charts.rows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}>{grid}<XAxis dataKey="date" axisLine={false} tickLine={false} tick={axisTick} tickFormatter={tickDate} interval={dayInterval} minTickGap={20}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={dateText} formatter={(value, name) => [money(value), name]} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/>{charts.categories.map(series => <Line {...(!chartMotionDisabled && visibleCharts.has(0) ? { isAnimationActive: true, animationDuration: 680, animationEasing: 'ease-out' } : { isAnimationActive: false })} key={series.dataKey} type="linear" dataKey={series.dataKey} name={series.label} stroke={series.color} strokeWidth={2.2} dot={false} activeDot={{ r: 5 }}/>)}</LineChart></ResponsiveContainer></div>
       {!charts.categories.length && <p className="analytics-empty">{historyLoading ? 'Loading historical category names…' : 'No category transactions in this duration.'}</p>}
     </section>
     <section className="chart-card spotlight-card"><div className="chart-head"><div><small>MONTHLY TOTALS</small><h2>Your monthly income</h2><p>Total income over the selected duration.</p></div><span className="chart-tag">INR · ₹</span></div>
-      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={charts.incomeRows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}><defs><linearGradient id="analyticsIncomeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#EF3B3A" stopOpacity=".3"/><stop offset="100%" stopColor="#EF3B3A" stopOpacity="0"/></linearGradient></defs>{grid}<XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={24}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={(_, payload) => payload?.[0]?.payload?.month ? monthLabel(payload[0].payload.month) : ''} formatter={value => [money(value), 'Income']} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/><Area type="linear" dataKey="income" name="Income" stroke="#EF3B3A" fill="url(#analyticsIncomeFill)" strokeWidth={2.8} connectNulls={false} dot={{ r: 4, fill: '#EF3B3A' }} activeDot={{ r: 6, fill: '#FF5B5A', stroke: '#09090b', strokeWidth: 2 }}/></AreaChart></ResponsiveContainer></div>
+      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart key={duration} data={charts.incomeRows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}><defs><linearGradient id="analyticsIncomeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#EF3B3A" stopOpacity=".3"/><stop offset="100%" stopColor="#EF3B3A" stopOpacity="0"/></linearGradient></defs>{grid}<XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={24}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={(_, payload) => payload?.[0]?.payload?.month ? monthLabel(payload[0].payload.month) : ''} formatter={value => [money(value), 'Income']} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/><Area {...(!chartMotionDisabled && visibleCharts.has(1) ? { isAnimationActive: true, animationDuration: 680, animationEasing: 'ease-out' } : { isAnimationActive: false })} type="linear" dataKey="income" name="Income" stroke="#EF3B3A" fill="url(#analyticsIncomeFill)" strokeWidth={2.8} connectNulls={false} dot={{ r: 4, fill: '#EF3B3A' }} activeDot={{ r: 6, fill: '#FF5B5A', stroke: '#09090b', strokeWidth: 2 }}/></AreaChart></ResponsiveContainer></div>
       {!charts.incomeRows.some(row => row.income !== null) && <p className="analytics-empty">No saved income records in this duration.</p>}
     </section>
     <section className="chart-card spotlight-card"><div className="chart-head"><div><small>DAILY PAYMENT ACTIVITY</small><h2>How you paid</h2><p>Amount by transaction method over the selected duration.</p></div><span className="chart-tag">INR · ₹</span></div>
-      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={charts.rows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}>{grid}<XAxis dataKey="date" axisLine={false} tickLine={false} tick={axisTick} tickFormatter={tickDate} interval={dayInterval} minTickGap={20}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={dateText} formatter={(value, name) => [money(value), name]} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/>{ANALYTICS_PAYMENT_METHODS.map(method => <Line key={method.name} type="linear" dataKey={`payment_${method.name}`} name={method.name} stroke={method.color} strokeWidth={2.2} dot={false} activeDot={{ r: 5 }}/>)}</LineChart></ResponsiveContainer></div>
+      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><LineChart key={duration} data={charts.rows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}>{grid}<XAxis dataKey="date" axisLine={false} tickLine={false} tick={axisTick} tickFormatter={tickDate} interval={dayInterval} minTickGap={20}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={dateText} formatter={(value, name) => [money(value), name]} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/>{ANALYTICS_PAYMENT_METHODS.map(method => <Line {...(!chartMotionDisabled && visibleCharts.has(2) ? { isAnimationActive: true, animationDuration: 680, animationEasing: 'ease-out' } : { isAnimationActive: false })} key={method.name} type="linear" dataKey={`payment_${method.name}`} name={method.name} stroke={method.color} strokeWidth={2.2} dot={false} activeDot={{ r: 5 }}/>)}</LineChart></ResponsiveContainer></div>
       {!charts.hasTransactions && <p className="analytics-empty">No transactions in this duration. Payment methods show zero activity.</p>}
     </section>
     <p className="disclaimer">Analytics show recorded transactions. Investment values represent contributions, not market returns.</p>

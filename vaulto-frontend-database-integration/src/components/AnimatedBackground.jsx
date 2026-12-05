@@ -93,7 +93,6 @@ export default function AnimatedBackground() {
       const rawScrollY = mobileMotion.matches ? 0 : instance.scroll;
       const progress = scrollable > 0 ? Math.min(1, Math.max(0, rawScrollY / scrollable)) : 0;
 
-      background.style.setProperty('--scroll-progress', progress.toFixed(4));
       background.style.setProperty('--scroll-y', `${rawScrollY.toFixed(1)}px`);
 
       if (progressBarRef.current) {

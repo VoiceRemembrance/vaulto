@@ -28,26 +28,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, [role="button
   outline-offset: 3px;
 }
 
-[data-scroll-reveal="pending"] {
-  opacity: 0;
-  transform: translate3d(0, 16px, 0);
-  transition: opacity 520ms ease var(--reveal-delay, 0ms), transform 520ms cubic-bezier(.2, .7, .2, 1) var(--reveal-delay, 0ms);
-  will-change: opacity, transform;
-}
-[data-scroll-reveal="visible"] {
-  opacity: 1;
-  transform: translate3d(0, 0, 0);
-  transition-delay: var(--reveal-delay, 0ms);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-scroll-reveal="pending"], [data-scroll-reveal="visible"] {
-    opacity: 1;
-    transform: none;
-    transition: none;
-    will-change: auto;
-  }
-}
+.animated-value { font-variant-numeric: tabular-nums; }
 
 /* Brand mark — sharp crimson mark + uppercase/tight geometric wordmark like Nexora */
 .brand {

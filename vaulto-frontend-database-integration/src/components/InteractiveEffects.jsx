@@ -1,80 +1,132 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { CheckCircle2, Sparkles, X } from 'lucide-react';
+import { gsap } from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { useLenis } from 'lenis/react';
 
-const revealSelector = [
-  '.page-stage .welcome',
-  '.page-stage .income-card',
-  '.page-stage .section-title',
-  '.page-stage .bucket-grid > *',
-  '.page-stage .activity-panel',
-  '.page-stage .analytics-page > .chart-card',
-  '.page-stage .preview',
-  '.page-stage .auth-inner',
-].join(',');
+gsap.registerPlugin(ScrollTrigger);
 
 export function ScrollRevealEffects() {
-  useEffect(() => {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let observer;
-    const revealTimers = new Set();
-    const reveal = element => {
-      element.dataset.scrollReveal = 'visible';
-      const delay = Number.parseFloat(element.style.getPropertyValue('--reveal-delay')) || 0;
-      const timer = window.setTimeout(() => {
-        element.style.removeProperty('--reveal-delay');
-        revealTimers.delete(timer);
-      }, 600 + delay);
-      revealTimers.add(timer);
-      observer?.unobserve(element);
+  const lenis = useLenis();
+
+  useLayoutEffect(() => {
+    if (!lenis) return undefined;
+    const tick = time => lenis.raf(time * 1000);
+    const updateScrollTriggers = () => ScrollTrigger.update();
+    gsap.ticker.lagSmoothing(0);
+    gsap.ticker.add(tick);
+    lenis.on('scroll', updateScrollTriggers);
+
+    let stage = null;
+    let stageMedia = null;
+    let backgroundMedia = null;
+    let refreshTimer = 0;
+    let rebuildTimer = 0;
+    const pendingReveals = new Map();
+    const clearPending = () => {
+      pendingReveals.forEach((entry, element) => {
+        entry.targets.forEach(target => target.removeAttribute('data-scroll-reveal'));
+        element.removeAttribute('data-scroll-reveal');
+      });
+      pendingReveals.clear();
     };
-    const observeTree = root => {
-      const elements = [];
-      if (root instanceof Element && root.matches(revealSelector)) elements.push(root);
-      if (root.querySelectorAll) elements.push(...root.querySelectorAll(revealSelector));
-      elements.forEach(element => {
-        if (element.dataset.scrollReveal) return;
-        if (reducedMotion.matches || !observer) {
-          element.dataset.scrollReveal = 'visible';
-          return;
-        }
-        const siblings = [...element.parentElement.children].filter(child => child.matches(revealSelector));
-        const index = Math.max(0, siblings.indexOf(element));
-        element.style.setProperty('--reveal-delay', `${Math.min(index * 55, 220)}ms`);
-        element.dataset.scrollReveal = 'pending';
-        observer.observe(element);
+    const addReveal = (targets, trigger, stagger = 0) => {
+      const elements = gsap.utils.toArray(targets).filter(element => !element.dataset.scrollReveal);
+      if (!elements.length) return;
+      elements.forEach(element => { element.dataset.scrollReveal = 'pending'; });
+      const animation = gsap.fromTo(elements,
+        { autoAlpha: 0, y: 18, scale: 0.99 },
+        {
+          autoAlpha: 1, y: 0, scale: 1, duration: 0.56, stagger, ease: 'power3.out',
+          clearProps: 'opacity,visibility,transform',
+          onComplete: () => elements.forEach(element => {
+            element.removeAttribute('data-scroll-reveal');
+            pendingReveals.delete(element);
+          }),
+          scrollTrigger: { trigger, start: 'top 88%', once: true },
+        },
+      );
+      const entry = { animation, targets: elements };
+      elements.forEach(element => pendingReveals.set(element, entry));
+    };
+    const buildStage = () => {
+      const nextStage = document.querySelector('.page-stage');
+      if (nextStage === stage) return;
+      stageMedia?.revert();
+      clearPending();
+      stage = nextStage;
+      stageMedia = null;
+      if (!stage) return;
+      stageMedia = gsap.matchMedia(stage);
+      stageMedia.add('(prefers-reduced-motion: no-preference)', () => {
+        stage.querySelectorAll('.welcome h1').forEach(heading => addReveal(heading, heading));
+        stage.querySelectorAll('.income-card, .section-title, .activity-panel, .preview, .auth-inner').forEach(element => addReveal(element, element));
+        stage.querySelectorAll('.bucket-grid').forEach(group => addReveal(group.children, group, 0.09));
+        stage.querySelectorAll('.analytics-page > .chart-card').forEach(card => addReveal(card, card, 0));
+        return clearPending;
+      });
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => ScrollTrigger.refresh(), 60);
+    };
+
+    const buildBackgroundParallax = () => {
+      backgroundMedia?.revert();
+      backgroundMedia = gsap.matchMedia();
+      backgroundMedia.add('(min-width: 761px) and (prefers-reduced-motion: no-preference)', () => {
+        const parallax = gsap.timeline({
+          scrollTrigger: {
+            trigger: document.documentElement,
+            start: 0,
+            end: 'max',
+            scrub: 0.8,
+            invalidateOnRefresh: true,
+          },
+        });
+        parallax.to('.background-vignette', { y: -44, ease: 'none' }, 0)
+          .to('.nexora-orbits', { y: 38, x: 12, ease: 'none' }, 0)
+          .to('.background-noise', { y: -14, ease: 'none' }, 0);
       });
     };
 
-    if ('IntersectionObserver' in window) {
-      observer = new IntersectionObserver(entries => {
-        entries.forEach(entry => { if (entry.isIntersecting) reveal(entry.target); });
-      }, { threshold: 0.12, rootMargin: '0px 0px -32px 0px' });
-    }
-
-    observeTree(document);
+    buildStage();
+    buildBackgroundParallax();
+    const containsStage = node => node instanceof Element && (node.matches('.page-stage') || Boolean(node.querySelector('.page-stage')));
     const mutations = new MutationObserver(records => {
-      records.forEach(record => record.addedNodes.forEach(node => {
-        if (node instanceof Element) observeTree(node);
-      }));
+      const pageChanged = records.some(record => [...record.addedNodes, ...record.removedNodes].some(containsStage));
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => ScrollTrigger.refresh(), 80);
+      if (pageChanged) {
+        window.clearTimeout(rebuildTimer);
+        rebuildTimer = window.setTimeout(buildStage, 40);
+      }
     });
     mutations.observe(document.body, { childList: true, subtree: true });
     const revealFocusedContent = event => {
       const element = event.target instanceof Element ? event.target.closest('[data-scroll-reveal="pending"]') : null;
-      if (element) reveal(element);
+      const entry = element && pendingReveals.get(element);
+      if (!entry) return;
+      entry.animation.scrollTrigger?.kill();
+      entry.animation.kill();
+      gsap.set(entry.targets, { clearProps: 'opacity,visibility,transform' });
+      entry.targets.forEach(target => {
+        target.removeAttribute('data-scroll-reveal');
+        pendingReveals.delete(target);
+      });
     };
     document.addEventListener('focusin', revealFocusedContent);
 
     return () => {
-      observer?.disconnect();
       mutations.disconnect();
-      revealTimers.forEach(timer => window.clearTimeout(timer));
+      window.clearTimeout(refreshTimer);
+      window.clearTimeout(rebuildTimer);
       document.removeEventListener('focusin', revealFocusedContent);
-      document.querySelectorAll('[data-scroll-reveal]').forEach(element => {
-        delete element.dataset.scrollReveal;
-        element.style.removeProperty('--reveal-delay');
-      });
+      stageMedia?.revert();
+      backgroundMedia?.revert();
+      clearPending();
+      lenis.off('scroll', updateScrollTriggers);
+      gsap.ticker.remove(tick);
     };
-  }, []);
+  }, [lenis]);
 
   return null;
 }
@@ -143,49 +195,74 @@ export function useCardSpotlight() {
  */
 export function AnimatedValue({ value, format, duration = 520 }) {
   const target = Number(value) || 0;
-  const [display, setDisplay] = useState(target);
-  const previousRef = useRef(0);
+  const elementRef = useRef(null);
+  const currentValueRef = useRef({ value: 0 });
+  const latestTargetRef = useRef(target);
+  const lastTargetRef = useRef(target);
+  const hasEnteredRef = useRef(false);
+  const tweenRef = useRef(null);
+  const triggerRef = useRef(null);
+  const [display, setDisplay] = useState(0);
+  latestTargetRef.current = target;
 
-  useEffect(() => {
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reducedMotion) {
-      previousRef.current = target;
-      setDisplay(target);
-      return undefined;
-    }
+  const animateTo = useCallback(nextValue => {
+    tweenRef.current?.kill();
+    tweenRef.current = gsap.to(currentValueRef.current, {
+      value: nextValue,
+      duration: duration / 1000,
+      ease: 'power3.out',
+      onUpdate: () => setDisplay(currentValueRef.current.value),
+      onComplete: () => {
+        currentValueRef.current.value = nextValue;
+        setDisplay(nextValue);
+      },
+    });
+  }, [duration]);
 
-    const from = previousRef.current;
-    const delta = target - from;
-    if (Math.abs(delta) < 0.01) {
-      setDisplay(target);
-      return undefined;
-    }
-
-    let frame = 0;
-    const start = performance.now();
-
-    const step = now => {
-      const elapsed = now - start;
-      const t = Math.min(1, elapsed / duration);
-      // Smooth ease-out cubic
-      const eased = 1 - Math.pow(1 - t, 3);
-      setDisplay(from + delta * eased);
-      if (t < 1) {
-        frame = window.requestAnimationFrame(step);
-      } else {
-        previousRef.current = target;
-        setDisplay(target);
+  useLayoutEffect(() => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const syncMotion = () => {
+      triggerRef.current?.kill();
+      triggerRef.current = null;
+      tweenRef.current?.kill();
+      if (reducedMotion.matches) {
+        hasEnteredRef.current = true;
+        currentValueRef.current.value = latestTargetRef.current;
+        setDisplay(latestTargetRef.current);
+      } else if (!hasEnteredRef.current && elementRef.current) {
+        triggerRef.current = ScrollTrigger.create({
+          trigger: elementRef.current,
+          start: 'top 92%',
+          once: true,
+          onEnter: () => {
+            hasEnteredRef.current = true;
+            animateTo(latestTargetRef.current);
+          },
+        });
       }
     };
-
-    frame = window.requestAnimationFrame(step);
+    syncMotion();
+    reducedMotion.addEventListener?.('change', syncMotion);
     return () => {
-      if (frame) window.cancelAnimationFrame(frame);
-      previousRef.current = target;
+      reducedMotion.removeEventListener?.('change', syncMotion);
+      triggerRef.current?.kill();
+      tweenRef.current?.kill();
     };
-  }, [target, duration]);
+  }, [animateTo]);
 
-  return <>{format ? format(Math.round(display)) : Math.round(display)}</>;
+  useEffect(() => {
+    if (lastTargetRef.current === target) return;
+    lastTargetRef.current = target;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      currentValueRef.current.value = target;
+      setDisplay(target);
+    } else if (hasEnteredRef.current) {
+      animateTo(target);
+    }
+  }, [target, animateTo]);
+
+  const label = format ? format(target) : Math.round(target);
+  return <span ref={elementRef} className="animated-value" aria-label={label} aria-live="off">{format ? format(Math.round(display)) : Math.round(display)}</span>;
 }
 
 /**

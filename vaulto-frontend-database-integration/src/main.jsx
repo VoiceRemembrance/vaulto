@@ -10,7 +10,7 @@ import './theme.css';
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <ReactLenis root options={{ autoRaf: true, allowNestedScroll: true, anchors: true, respectReducedMotion: true }}>
+    <ReactLenis root options={{ autoRaf: false, allowNestedScroll: true, anchors: true, respectReducedMotion: true }}>
       <AnimatedBackground />
       <ScrollRevealEffects />
       <App />
