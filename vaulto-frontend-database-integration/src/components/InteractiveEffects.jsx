@@ -1,6 +1,84 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Sparkles, X } from 'lucide-react';
 
+const revealSelector = [
+  '.page-stage .welcome',
+  '.page-stage .income-card',
+  '.page-stage .section-title',
+  '.page-stage .bucket-grid > *',
+  '.page-stage .activity-panel',
+  '.page-stage .analytics-page > .chart-card',
+  '.page-stage .preview',
+  '.page-stage .auth-inner',
+].join(',');
+
+export function ScrollRevealEffects() {
+  useEffect(() => {
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let observer;
+    const revealTimers = new Set();
+    const reveal = element => {
+      element.dataset.scrollReveal = 'visible';
+      const delay = Number.parseFloat(element.style.getPropertyValue('--reveal-delay')) || 0;
+      const timer = window.setTimeout(() => {
+        element.style.removeProperty('--reveal-delay');
+        revealTimers.delete(timer);
+      }, 600 + delay);
+      revealTimers.add(timer);
+      observer?.unobserve(element);
+    };
+    const observeTree = root => {
+      const elements = [];
+      if (root instanceof Element && root.matches(revealSelector)) elements.push(root);
+      if (root.querySelectorAll) elements.push(...root.querySelectorAll(revealSelector));
+      elements.forEach(element => {
+        if (element.dataset.scrollReveal) return;
+        if (reducedMotion.matches || !observer) {
+          element.dataset.scrollReveal = 'visible';
+          return;
+        }
+        const siblings = [...element.parentElement.children].filter(child => child.matches(revealSelector));
+        const index = Math.max(0, siblings.indexOf(element));
+        element.style.setProperty('--reveal-delay', `${Math.min(index * 55, 220)}ms`);
+        element.dataset.scrollReveal = 'pending';
+        observer.observe(element);
+      });
+    };
+
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver(entries => {
+        entries.forEach(entry => { if (entry.isIntersecting) reveal(entry.target); });
+      }, { threshold: 0.12, rootMargin: '0px 0px -32px 0px' });
+    }
+
+    observeTree(document);
+    const mutations = new MutationObserver(records => {
+      records.forEach(record => record.addedNodes.forEach(node => {
+        if (node instanceof Element) observeTree(node);
+      }));
+    });
+    mutations.observe(document.body, { childList: true, subtree: true });
+    const revealFocusedContent = event => {
+      const element = event.target instanceof Element ? event.target.closest('[data-scroll-reveal="pending"]') : null;
+      if (element) reveal(element);
+    };
+    document.addEventListener('focusin', revealFocusedContent);
+
+    return () => {
+      observer?.disconnect();
+      mutations.disconnect();
+      revealTimers.forEach(timer => window.clearTimeout(timer));
+      document.removeEventListener('focusin', revealFocusedContent);
+      document.querySelectorAll('[data-scroll-reveal]').forEach(element => {
+        delete element.dataset.scrollReveal;
+        element.style.removeProperty('--reveal-delay');
+      });
+    };
+  }, []);
+
+  return null;
+}
+
 /**
  * Tracks pointer coordinates over any element with `.spotlight-card`
  * to drive the soft dusty-mauve radial hover spotlight without per-card listeners.

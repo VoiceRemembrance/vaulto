@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useLenis } from 'lenis/react';
 
 // Restrained, minimal floating '$' markers at subtle opacity so foreground typography stays razor-sharp.
 const floatingDollars = [
@@ -77,20 +78,19 @@ function OrbitalArcs() {
 export default function AnimatedBackground() {
   const backgroundRef = useRef(null);
   const progressBarRef = useRef(null);
+  const lenis = useLenis();
 
   useEffect(() => {
     const background = backgroundRef.current;
-    if (!background) return undefined;
+    if (!background || !lenis) return undefined;
 
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    let frame = 0;
-
-    const updateScroll = () => {
-      frame = 0;
+    const mobileMotion = window.matchMedia('(max-width: 760px)');
+    const updateScroll = instance => {
       if (document.hidden) return;
       const page = document.documentElement;
       const scrollable = page.scrollHeight - window.innerHeight;
-      const rawScrollY = window.scrollY || 0;
+      const rawScrollY = mobileMotion.matches ? 0 : instance.scroll;
       const progress = scrollable > 0 ? Math.min(1, Math.max(0, rawScrollY / scrollable)) : 0;
 
       background.style.setProperty('--scroll-progress', progress.toFixed(4));
@@ -101,38 +101,30 @@ export default function AnimatedBackground() {
       }
     };
 
-    const requestUpdate = () => {
-      if (!frame && !document.hidden) {
-        frame = window.requestAnimationFrame(updateScroll);
-      }
-    };
-
     const applyMotionMode = () => {
       background.dataset.scrollDriver = reducedMotion.matches ? 'reduced' : 'active';
-      if (!reducedMotion.matches) requestUpdate();
+      updateScroll(lenis);
     };
 
     const handleVisibility = () => {
       document.body.classList.toggle('is-hidden', document.hidden);
-      if (!document.hidden) requestUpdate();
+      if (!document.hidden) updateScroll(lenis);
     };
 
     applyMotionMode();
-    updateScroll();
-    window.addEventListener('scroll', requestUpdate, { passive: true });
-    window.addEventListener('resize', requestUpdate, { passive: true });
+    lenis.on('scroll', updateScroll);
+    window.addEventListener('resize', applyMotionMode, { passive: true });
     document.addEventListener('visibilitychange', handleVisibility);
     reducedMotion.addEventListener?.('change', applyMotionMode);
 
     return () => {
-      window.removeEventListener('scroll', requestUpdate);
-      window.removeEventListener('resize', requestUpdate);
+      lenis.off('scroll', updateScroll);
+      window.removeEventListener('resize', applyMotionMode);
       document.removeEventListener('visibilitychange', handleVisibility);
       reducedMotion.removeEventListener?.('change', applyMotionMode);
       document.body.classList.remove('is-hidden');
-      if (frame) window.cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [lenis]);
 
   return (
     <>

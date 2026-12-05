@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api, saveToken, getToken, clearToken } from './api.js';
 import { DEFAULT_SETTINGS, getBuckets } from './settings.js';
 import { AnimatedValue, ToastBanner, useCardSpotlight } from './components/InteractiveEffects.jsx';
+import { useLenis } from 'lenis/react';
 import {
   ArrowDownLeft, ArrowUpRight, Banknote, CalendarDays, ChartNoAxesCombined, Check,
   ChevronDown, CreditCard, Edit2, Eye, EyeOff, IndianRupee, Landmark, LayoutDashboard, LogOut,
@@ -871,6 +872,7 @@ function Analytics({ data, buckets }) {
 }
 export default function App() {
   useCardSpotlight();
+  const lenis = useLenis();
 
   const [user, setUser] = useState(null);
   const [authChecked, setAuthChecked] = useState(false);
@@ -995,7 +997,8 @@ export default function App() {
 
   function navigate(nextPage) {
     setPage(nextPage);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (lenis) lenis.scrollTo(0, { duration: 0.75 });
+    else window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
   async function selectMonth(month) {
