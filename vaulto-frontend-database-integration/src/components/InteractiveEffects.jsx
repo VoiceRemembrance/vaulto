@@ -78,21 +78,21 @@ export function ScrollRevealEffects() {
         };
 
         if (overview) {
+          const heading = overview.querySelector('.welcome h1');
           const income = overview.querySelector('.income-card');
+          const title = overview.querySelector('.section-title h2');
           const buckets = [...overview.querySelectorAll('.bucket-grid .bucket')].slice(0, 4);
+          const analyticsSection = overview.querySelector('.dashboard-analytics-section');
           const activity = overview.querySelector('.activity-panel');
-          const rows = [...overview.querySelectorAll('.activity-row')].slice(0, 6);
-          scrub(overview, 1200, timeline => {
-            const heading = overview.querySelector('.welcome h1');
-            const title = overview.querySelector('.section-title h2');
-            if (heading) timeline.fromTo(heading, { y: 20, scale: .97 }, { y: -18, scale: 1.025, ease: 'none' }, 0);
-            if (income) timeline.fromTo(income, { y: 20, scale: .97 }, { y: -15, scale: 1.02, ease: 'none' }, .12);
+          const rows = [...overview.querySelectorAll('.activity-row')].slice(0, 8);
+
+          scrub(overview, 850, timeline => {
+            if (heading) timeline.fromTo(heading, { y: 18, scale: .975 }, { y: -14, scale: 1.02, ease: 'none' }, 0);
+            if (income) timeline.fromTo(income, { y: 20, scale: .975 }, { y: -12, scale: 1.015, ease: 'none' }, .1);
             buckets.forEach((card, index) => timeline.fromTo(card,
-              { y: 26 + (index > 0 ? 9 : 0), scale: .96, rotation: index % 2 ? 1 : -1 },
-              { y: index === 0 ? 0 : -8, scale: index === 0 ? 1 : 1.02, rotation: 0, ease: 'none' }, .28 + index * .075));
-            if (title) timeline.fromTo(title, { y: 15, scale: .98 }, { y: -12, scale: 1.02, ease: 'none' }, .42);
-            if (activity) timeline.fromTo(activity, { y: 24, scale: .985 }, { y: -6, scale: 1, ease: 'none' }, .58);
-            rows.forEach((row, index) => timeline.fromTo(row, { x: index % 2 ? 18 : -18, y: 14 }, { x: 0, y: 0, ease: 'none' }, .62 + index * .035));
+              { y: 26 + (index > 0 ? 8 : 0), scale: .96, rotation: index % 2 ? 1 : -1 },
+              { y: index === 0 ? 0 : -6, scale: index === 0 ? 1 : 1.015, rotation: 0, ease: 'none' }, .22 + index * .075));
+            if (title) timeline.fromTo(title, { y: 14, scale: .985 }, { y: -10, scale: 1.015, ease: 'none' }, .36);
             const rings = buckets.flatMap(card => [...card.querySelectorAll('.ring-val')]);
             rings.forEach(ring => {
               const circumference = Number(ring.style.strokeDasharray) || 220;
@@ -106,6 +106,39 @@ export function ScrollRevealEffects() {
               timeline.fromTo(bar, { scaleX: 0 }, { scaleX: target / parent, transformOrigin: 'left center', ease: 'none' }, .22);
             });
           });
+
+          if (analyticsSection) {
+            const analyticsHead = analyticsSection.querySelector('.dashboard-analytics-head');
+            const mainChartCard = analyticsSection.querySelector('.dashboard-main-chart');
+            const sideCards = [...analyticsSection.querySelectorAll('.dashboard-side-card')];
+            const pieBox = analyticsSection.querySelector('.pie-box');
+            const pieItems = [...analyticsSection.querySelectorAll('.pie-legend li')];
+
+            scrub(analyticsSection, 680, timeline => {
+              if (analyticsHead) timeline.fromTo(analyticsHead, { y: 22, autoAlpha: .72 }, { y: 0, autoAlpha: 1, ease: 'none' }, 0);
+              if (mainChartCard) timeline.fromTo(mainChartCard, { y: 34, scale: .97 }, { y: 0, scale: 1, ease: 'none' }, .08);
+              sideCards.forEach((card, index) => timeline.fromTo(card,
+                { y: 30, x: 16, scale: .97 },
+                { y: 0, x: 0, scale: 1, ease: 'none' }, .14 + index * .12));
+              if (pieBox) timeline.fromTo(pieBox, { scale: .88, rotation: -10 }, { scale: 1, rotation: 0, ease: 'none' }, .22);
+              pieItems.forEach((item, index) => timeline.fromTo(item, { x: 14, autoAlpha: .5 }, { x: 0, autoAlpha: 1, ease: 'none' }, .26 + index * .05));
+              const curves = [...analyticsSection.querySelectorAll('.recharts-area-curve, .recharts-line-curve')];
+              curves.forEach((curve, index) => {
+                const length = curve.getTotalLength?.() || 0;
+                if (length > 0) {
+                  gsap.set(curve, { strokeDasharray: length, strokeDashoffset: length });
+                  timeline.to(curve, { strokeDashoffset: 0, ease: 'none' }, .16 + index * .04);
+                }
+              });
+            });
+          }
+
+          if (activity) {
+            scrub(activity, 620, timeline => {
+              timeline.fromTo(activity, { y: 26, scale: .985 }, { y: 0, scale: 1, ease: 'none' }, 0);
+              rows.forEach((row, index) => timeline.fromTo(row, { x: index % 2 ? 18 : -18, y: 14 }, { x: 0, y: 0, ease: 'none' }, .08 + index * .045));
+            });
+          }
         }
         if (analytics) {
           const cards = [...analytics.querySelectorAll('.chart-card')];

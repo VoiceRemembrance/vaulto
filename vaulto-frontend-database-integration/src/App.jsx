@@ -12,7 +12,7 @@ import {
   TrendingUp, Trash2, Wallet, X,
 } from 'lucide-react';
 import {
-  Area, AreaChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer,
+  Area, AreaChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer,
   Tooltip, XAxis, YAxis,
 } from 'recharts';
 
@@ -594,6 +594,99 @@ function EditCategoryModal({ category, buckets, month, close, onSave }) {
   );
 }
 
+const CATEGORY_COLORS = ['#EF3B3A', '#22C55E', '#F59E0B', '#60A5FA', '#C084FC', '#2DD4BF', '#F472B6', '#A3E635', '#FB923C', '#818CF8'];
+const ANALYTICS_PAYMENT_METHODS = [{ name: 'Cash', color: '#EF3B3A' }, { name: 'UPI', color: '#22C55E' }, { name: 'Card Payment', color: '#F59E0B' }, { name: 'Net Banking', color: '#60A5FA' }];
+const analyticsTooltipStyle = { background: '#0E0E11', border: '1px solid rgba(255,255,255,.12)', borderRadius: 12, color: '#fff', boxShadow: '0 18px 44px rgba(0,0,0,.72)' };
+const signedAmount = entry => entry.direction === 'remove' ? -entry.amount : entry.amount;
+const dateText = key => new Date(`${key}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const tickDate = key => new Date(`${key}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+const analyticsRange = (selection, entries) => {
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const current = monthKey(now);
+  if (selection === 'this-month') return { start: `${current}-01`, end: today };
+  if (selection === 'last-month') {
+    const startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const endDate = new Date(now.getFullYear(), now.getMonth(), 0);
+    const fmt = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    return { start: fmt(startDate), end: fmt(endDate) };
+  }
+  if (/^last-[236]$/.test(selection)) {
+    const startDate = new Date(now.getFullYear(), now.getMonth() - (Number(selection.slice(5)) - 1), 1);
+    return { start: `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-01`, end: today };
+  }
+  if (/^year-\d{4}$/.test(selection)) {
+    const year = Number(selection.slice(5));
+    return { start: `${year}-01-01`, end: year === now.getFullYear() ? today : `${year}-12-31` };
+  }
+  const dates = entries.map(entry => String(entry.date).slice(0, 10)).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
+  return dates.length ? { start: dates[0], end: dates[dates.length - 1] } : { start: `${current}-01`, end: today };
+};
+const dateTimeline = ({ start, end }) => {
+  const result = [];
+  const cursor = new Date(`${start}T12:00:00`);
+  const last = new Date(`${end}T12:00:00`);
+  while (cursor <= last) {
+    result.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`);
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  return result;
+};
+function buildAnalyticsCharts(range, entries, categoryHistory) {
+  const dates = dateTimeline(range);
+  const visible = entries.filter(entry => {
+    const date = String(entry.date).slice(0, 10);
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= range.start && date <= range.end;
+  });
+  const fallback = { expense: 'Expense', savings: 'Savings', investment: 'Investment', emergency: 'Emergency' };
+  const seriesMap = new Map();
+  const incomeByMonth = new Map();
+  const paymentTotals = Object.fromEntries(ANALYTICS_PAYMENT_METHODS.map(method => [method.name, 0]));
+  visible.forEach(entry => {
+    const month = String(entry.date).slice(0, 7);
+    if (entry.bucket === 'income') return;
+    if (!fallback[entry.bucket]) return;
+    const label = (categoryHistory[month] || {})[`${entry.bucket}_name`] || fallback[entry.bucket] || entry.bucket;
+    const key = `${entry.bucket}\u0000${label}`;
+    if (!seriesMap.has(key)) seriesMap.set(key, { key, dataKey: `category_${seriesMap.size}`, label, color: CATEGORY_COLORS[seriesMap.size % CATEGORY_COLORS.length] });
+  });
+  const categories = [...seriesMap.values()];
+  const rows = dates.map(date => ({ date }));
+  rows.forEach(row => {
+    categories.forEach(series => { row[series.dataKey] = 0; });
+    ANALYTICS_PAYMENT_METHODS.forEach(method => { row[`payment_${method.name}`] = 0; });
+  });
+  const rowByDate = new Map(rows.map(row => [row.date, row]));
+  visible.forEach(entry => {
+    const date = String(entry.date).slice(0, 10);
+    const row = rowByDate.get(date);
+    if (!row) return;
+    const method = ANALYTICS_PAYMENT_METHODS.find(item => item.name === entry.payment_method);
+    if (method) {
+      row[`payment_${method.name}`] += signedAmount(entry);
+      paymentTotals[method.name] += signedAmount(entry);
+    }
+    if (entry.bucket === 'income') {
+      const month = date.slice(0, 7);
+      const income = incomeByMonth.get(month) || { value: 0 };
+      income.value += signedAmount(entry);
+      incomeByMonth.set(month, income);
+      return;
+    }
+    if (fallback[entry.bucket]) {
+      const label = (categoryHistory[date.slice(0, 7)] || {})[`${entry.bucket}_name`] || fallback[entry.bucket] || entry.bucket;
+      const series = seriesMap.get(`${entry.bucket}\u0000${label}`);
+      row[series.dataKey] = (row[series.dataKey] || 0) + signedAmount(entry);
+    }
+  });
+  const months = [...new Set(dates.map(date => date.slice(0, 7)))];
+  const incomeRows = months.map(month => ({ month, label: monthLabel(month), income: incomeByMonth.has(month) ? Math.max(0, incomeByMonth.get(month).value) : null }));
+  const paymentBreakdown = ANALYTICS_PAYMENT_METHODS
+    .map(method => ({ name: method.name, color: method.color, value: Math.max(0, paymentTotals[method.name] || 0) }))
+    .filter(item => item.value > 0);
+  return { rows, categories, incomeRows, paymentBreakdown, hasTransactions: visible.length > 0 };
+}
+
 function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEditCategory, del, busy, error, user }) {
   const selectedYear = Number(month.slice(0, 4));
   const selectedMonthValue = month.slice(5, 7);
@@ -609,10 +702,36 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
   const [savingIncome, setSavingIncome] = useState(false);
   const [inspectBucket, setInspectBucket] = useState(null);
   const [inspectEntry, setInspectEntry] = useState(null);
+  const [duration, setDuration] = useState('last-6');
+  const [categoryHistory, setCategoryHistory] = useState({});
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   useEffect(() => {
     if (!editing) setValue(String(income));
   }, [income, month, editing]);
+
+  const entryYears = useMemo(() => {
+    const values = new Set([new Date().getFullYear(), ...data.entries.map(entry => Number(String(entry.date).slice(0, 4))).filter(Number.isFinite)]);
+    return [...values].sort((a, b) => b - a);
+  }, [data.entries]);
+
+  useEffect(() => {
+    if (!entryYears.length) return undefined;
+    let active = true;
+    setHistoryLoading(true);
+    api.monthlyCategoryHistory(Math.min(...entryYears), Math.max(...entryYears)).then(rows => {
+      if (active) setCategoryHistory(Object.fromEntries(rows.map(row => [`${row.year}-${String(row.month).padStart(2, '0')}`, row])));
+    }).catch(() => {}).finally(() => { if (active) setHistoryLoading(false); });
+    return () => { active = false; };
+  }, [entryYears]);
+
+  const range = useMemo(() => analyticsRange(duration, data.entries), [duration, data.entries]);
+  const charts = useMemo(() => buildAnalyticsCharts(range, data.entries, categoryHistory), [range, data.entries, categoryHistory]);
+  const dayInterval = Math.max(0, Math.ceil(charts.rows.length / 10) - 1);
+  const axisTick = { fill: '#8e8e98', fontSize: 11 };
+  const amountTick = val => val >= 1000 ? `₹${(val / 1000).toLocaleString('en-IN')}k` : `₹${val}`;
+  const grid = <CartesianGrid strokeDasharray="3 5" vertical={false} stroke="rgba(255,255,255,.07)"/>;
+  const totalPayments = charts.paymentBreakdown.reduce((sum, item) => sum + item.value, 0);
 
   const monthEntries = data.entries
     .filter(entry => entry.month === month)
@@ -680,6 +799,158 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
     <div className="section-title"><div><small>YOUR PERSONAL ALLOCATION PLAN</small><h2>Your monthly buckets</h2><p>Recommended amounts based on your income. Click any card to inspect details or log an entry.</p></div></div>
     <div className="bucket-grid">{buckets.map(bucket => <BucketCard key={bucket.id} bucket={bucket} income={income} target={Number(targets[bucket.id] || 0)} total={currentTotals[bucket.id]} add={open} onEdit={onEditCategory} onInspect={setInspectBucket}/>)}</div>
 
+    <section className="dashboard-analytics-section" aria-label="Dashboard analytics">
+      <div className="section-title dashboard-analytics-head">
+        <div>
+          <small>FINANCIAL OVERVIEW</small>
+          <h2>Analytics &amp; Cashflow</h2>
+          <p>Track where your money goes alongside payment methods and monthly income trends.</p>
+        </div>
+        <label className="analytics-duration">
+          <CalendarDays size={15}/>
+          <span className="sr-only">Dashboard analytics duration</span>
+          <select value={duration} onChange={event => setDuration(event.target.value)}>
+            <option value="all">All</option>
+            <option value="this-month">This month</option>
+            <option value="last-month">Last month</option>
+            <option value="last-2">Last 2 months</option>
+            <option value="last-3">Last 3 months</option>
+            <option value="last-6">Last 6 months</option>
+            {entryYears.map(year => <option key={year} value={`year-${year}`}>{year}</option>)}
+          </select>
+          <ChevronDown size={14}/>
+        </label>
+      </div>
+
+      <div className="dashboard-analytics-grid">
+        <article className="chart-card spotlight-card dashboard-main-chart">
+          <div className="chart-head">
+            <div>
+              <small>PRIMARY SPENDING &amp; ALLOCATION</small>
+              <h2>Where your money goes</h2>
+              <p>Tracked category amounts across the selected duration.</p>
+            </div>
+            <span className="chart-tag">INR · ₹</span>
+          </div>
+          <div className="chart dashboard-primary-chart">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart key={duration} data={charts.rows} margin={{ top: 14, right: 18, left: 4, bottom: 4 }}>
+                <defs>
+                  {charts.categories.map((series, index) => (
+                    <linearGradient key={series.dataKey} id={`dashCatFill_${index}`} x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor={series.color} stopOpacity={index === 0 ? 0.34 : 0.14}/>
+                      <stop offset="100%" stopColor={series.color} stopOpacity="0"/>
+                    </linearGradient>
+                  ))}
+                </defs>
+                {grid}
+                <XAxis dataKey="date" axisLine={false} tickLine={false} tick={axisTick} tickFormatter={tickDate} interval={dayInterval} minTickGap={20}/>
+                <YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={60}/>
+                <Tooltip labelFormatter={dateText} formatter={(val, name) => [money(val), name]} contentStyle={analyticsTooltipStyle}/>
+                <Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 14 }}/>
+                {charts.categories.map((series, index) => (
+                  <Area
+                    key={series.dataKey}
+                    isAnimationActive={false}
+                    type="monotone"
+                    dataKey={series.dataKey}
+                    name={series.label}
+                    stroke={series.color}
+                    fill={`url(#dashCatFill_${index})`}
+                    strokeWidth={index === 0 ? 2.8 : 2.1}
+                    dot={false}
+                    activeDot={{ r: 5, stroke: '#09090b', strokeWidth: 2 }}
+                  />
+                ))}
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+          {!charts.categories.length && <p className="analytics-empty">{historyLoading ? 'Loading historical category names…' : 'No category transactions in this duration.'}</p>}
+        </article>
+
+        <div className="dashboard-side-stack">
+          <article className="chart-card spotlight-card dashboard-side-card dashboard-pie-card">
+            <div className="chart-head">
+              <div>
+                <small>PAYMENT BREAKDOWN</small>
+                <h2>Method of transaction</h2>
+              </div>
+              <span className="chart-tag">Share</span>
+            </div>
+            {charts.paymentBreakdown.length ? (
+              <div className="pie-layout">
+                <div className="pie-box">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        isAnimationActive={false}
+                        data={charts.paymentBreakdown}
+                        dataKey="value"
+                        nameKey="name"
+                        cx="50%"
+                        cy="50%"
+                        innerRadius="56%"
+                        outerRadius="86%"
+                        paddingAngle={3}
+                        stroke="rgba(9,9,11,.85)"
+                        strokeWidth={2}
+                      >
+                        {charts.paymentBreakdown.map(entry => <Cell key={entry.name} fill={entry.color}/>)}
+                      </Pie>
+                      <Tooltip formatter={(val, name) => [`${money(val)} (${totalPayments ? Math.round((val / totalPayments) * 100) : 0}%)`, name]} contentStyle={analyticsTooltipStyle}/>
+                    </PieChart>
+                  </ResponsiveContainer>
+                  <div className="pie-center">
+                    <small>Total</small>
+                    <strong>{amountTick(totalPayments)}</strong>
+                  </div>
+                </div>
+                <ul className="pie-legend">
+                  {charts.paymentBreakdown.map(item => (
+                    <li key={item.name}>
+                      <span className="pie-dot" style={{ background: item.color }}/>
+                      <span className="pie-name">{item.name}</span>
+                      <b>{totalPayments ? `${Math.round((item.value / totalPayments) * 100)}%` : '0%'}</b>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className="analytics-empty side-empty">No payment method activity recorded in this duration.</p>
+            )}
+          </article>
+
+          <article className="chart-card spotlight-card dashboard-side-card dashboard-income-card">
+            <div className="chart-head">
+              <div>
+                <small>INCOME TREND</small>
+                <h2>Monthly income</h2>
+              </div>
+              <span className="chart-tag">INR · ₹</span>
+            </div>
+            <div className="chart mini-chart">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart key={duration} data={charts.incomeRows} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="dashboardIncomeFill" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#EF3B3A" stopOpacity=".34"/>
+                      <stop offset="100%" stopColor="#EF3B3A" stopOpacity="0"/>
+                    </linearGradient>
+                  </defs>
+                  {grid}
+                  <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: '#8e8e98', fontSize: 10 }} interval="preserveStartEnd" minTickGap={18}/>
+                  <YAxis axisLine={false} tickLine={false} tick={{ fill: '#8e8e98', fontSize: 10 }} tickFormatter={amountTick} width={50}/>
+                  <Tooltip labelFormatter={(_, payload) => payload?.[0]?.payload?.month ? monthLabel(payload[0].payload.month) : ''} formatter={val => [money(val), 'Income']} contentStyle={analyticsTooltipStyle}/>
+                  <Area isAnimationActive={false} type="monotone" dataKey="income" name="Income" stroke="#EF3B3A" fill="url(#dashboardIncomeFill)" strokeWidth={2.4} connectNulls={false} dot={{ r: 3, fill: '#EF3B3A' }} activeDot={{ r: 5, fill: '#FF5B5A', stroke: '#09090b', strokeWidth: 2 }}/>
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+            {!charts.incomeRows.some(row => row.income !== null) && <p className="analytics-empty side-empty">No saved income records in this duration.</p>}
+          </article>
+        </div>
+      </div>
+    </section>
+
     <section className="activity-panel spotlight-card">
       <div className="activity-heading">
         <span className="activity-heading-icon"><ReceiptText size={18}/></span>
@@ -740,45 +1011,6 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
   </div>;
 }
 
-const CATEGORY_COLORS = ['#EF3B3A', '#22C55E', '#F59E0B', '#60A5FA', '#C084FC', '#2DD4BF', '#F472B6', '#A3E635', '#FB923C', '#818CF8'];
-const ANALYTICS_PAYMENT_METHODS = [{ name: 'Cash', color: '#EF3B3A' }, { name: 'UPI', color: '#22C55E' }, { name: 'Card Payment', color: '#F59E0B' }, { name: 'Net Banking', color: '#60A5FA' }];
-const analyticsTooltipStyle = { background: '#0E0E11', border: '1px solid rgba(255,255,255,.12)', borderRadius: 12, color: '#fff', boxShadow: '0 18px 44px rgba(0,0,0,.72)' };
-const signedAmount = entry => entry.direction === 'remove' ? -entry.amount : entry.amount;
-const dateText = key => new Date(`${key}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
-const tickDate = key => new Date(`${key}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
-const analyticsRange = (selection, entries) => {
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const current = monthKey(now);
-  if (selection === 'this-month') return { start: `${current}-01`, end: today };
-  if (selection === 'last-month') {
-    const startDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const endDate = new Date(now.getFullYear(), now.getMonth(), 0);
-    const fmt = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-    return { start: fmt(startDate), end: fmt(endDate) };
-  }
-  if (/^last-[236]$/.test(selection)) {
-    const startDate = new Date(now.getFullYear(), now.getMonth() - (Number(selection.slice(5)) - 1), 1);
-    return { start: `${startDate.getFullYear()}-${String(startDate.getMonth() + 1).padStart(2, '0')}-01`, end: today };
-  }
-  if (/^year-\d{4}$/.test(selection)) {
-    const year = Number(selection.slice(5));
-    return { start: `${year}-01-01`, end: year === now.getFullYear() ? today : `${year}-12-31` };
-  }
-  const dates = entries.map(entry => String(entry.date).slice(0, 10)).filter(date => /^\d{4}-\d{2}-\d{2}$/.test(date)).sort();
-  return dates.length ? { start: dates[0], end: dates[dates.length - 1] } : { start: `${current}-01`, end: today };
-};
-const dateTimeline = ({ start, end }) => {
-  const result = [];
-  const cursor = new Date(`${start}T12:00:00`);
-  const last = new Date(`${end}T12:00:00`);
-  while (cursor <= last) {
-    result.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}-${String(cursor.getDate()).padStart(2, '0')}`);
-    cursor.setDate(cursor.getDate() + 1);
-  }
-  return result;
-};
-
 function Analytics({ data, buckets }) {
   const [duration, setDuration] = useState('last-6');
   const [chartMotionDisabled, setChartMotionDisabled] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -818,53 +1050,7 @@ function Analytics({ data, buckets }) {
       .finally(() => { if (active) setHistoryLoading(false); });
     return () => { active = false; };
   }, [years]);
-  const charts = useMemo(() => {
-    const dates = dateTimeline(range);
-    const visible = data.entries.filter(entry => {
-      const date = String(entry.date).slice(0, 10);
-      return /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= range.start && date <= range.end;
-    });
-    const fallback = { expense: 'Expense', savings: 'Savings', investment: 'Investment', emergency: 'Emergency' };
-    const seriesMap = new Map();
-    const incomeByMonth = new Map();
-    visible.forEach(entry => {
-      const month = String(entry.date).slice(0, 7);
-      if (entry.bucket === 'income') return;
-      if (!fallback[entry.bucket]) return;
-      const label = (categoryHistory[month] || {})[`${entry.bucket}_name`] || fallback[entry.bucket] || entry.bucket;
-      const key = `${entry.bucket}\u0000${label}`;
-      if (!seriesMap.has(key)) seriesMap.set(key, { key, dataKey: `category_${seriesMap.size}`, label, color: CATEGORY_COLORS[seriesMap.size % CATEGORY_COLORS.length] });
-    });
-    const categories = [...seriesMap.values()];
-    const rows = dates.map(date => ({ date }));
-    rows.forEach(row => {
-      categories.forEach(series => { row[series.dataKey] = 0; });
-      ANALYTICS_PAYMENT_METHODS.forEach(method => { row[`payment_${method.name}`] = 0; });
-    });
-    const rowByDate = new Map(rows.map(row => [row.date, row]));
-    visible.forEach(entry => {
-      const date = String(entry.date).slice(0, 10);
-      const row = rowByDate.get(date);
-      if (!row) return;
-      const method = ANALYTICS_PAYMENT_METHODS.find(item => item.name === entry.payment_method);
-      if (method) row[`payment_${method.name}`] += signedAmount(entry);
-      if (entry.bucket === 'income') {
-        const month = date.slice(0, 7);
-        const income = incomeByMonth.get(month) || { value: 0 };
-        income.value += signedAmount(entry);
-        incomeByMonth.set(month, income);
-        return;
-      }
-      if (fallback[entry.bucket]) {
-        const label = (categoryHistory[date.slice(0, 7)] || {})[`${entry.bucket}_name`] || fallback[entry.bucket] || entry.bucket;
-        const series = seriesMap.get(`${entry.bucket}\u0000${label}`);
-        row[series.dataKey] = (row[series.dataKey] || 0) + signedAmount(entry);
-      }
-    });
-    const months = [...new Set(dates.map(date => date.slice(0, 7)))];
-    const incomeRows = months.map(month => ({ month, label: monthLabel(month), income: incomeByMonth.has(month) ? Math.max(0, incomeByMonth.get(month).value) : null }));
-    return { rows, categories, incomeRows, hasTransactions: visible.length > 0 };
-  }, [range, data.entries, buckets, categoryHistory]);
+  const charts = useMemo(() => buildAnalyticsCharts(range, data.entries, categoryHistory), [range, data.entries, categoryHistory]);
   const yearsDescending = [...years].sort((a, b) => b - a);
   const dayInterval = Math.max(0, Math.ceil(charts.rows.length / 12) - 1);
   const axisTick = { fill: '#8e8e98', fontSize: 11 };
