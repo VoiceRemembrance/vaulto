@@ -19,6 +19,7 @@ export function ScrollRevealEffects() {
 
     let stage = null;
     let stageMedia = null;
+    let stageContent = null;
     let backgroundMedia = null;
     let refreshTimer = 0;
     let rebuildTimer = 0;
@@ -51,19 +52,79 @@ export function ScrollRevealEffects() {
     };
     const buildStage = () => {
       const nextStage = document.querySelector('.page-stage');
-      if (nextStage === stage) return;
+      const nextContent = nextStage?.firstElementChild || null;
+      if (nextStage === stage && nextContent === stageContent) return;
       stageMedia?.revert();
       clearPending();
       stage = nextStage;
+      stageContent = nextContent;
       stageMedia = null;
       if (!stage) return;
       stageMedia = gsap.matchMedia(stage);
       stageMedia.add('(prefers-reduced-motion: no-preference)', () => {
-        stage.querySelectorAll('.welcome h1').forEach(heading => addReveal(heading, heading));
-        stage.querySelectorAll('.income-card, .section-title, .activity-panel, .preview, .auth-inner').forEach(element => addReveal(element, element));
-        stage.querySelectorAll('.bucket-grid').forEach(group => addReveal(group.children, group, 0.09));
-        stage.querySelectorAll('.analytics-page > .chart-card').forEach(card => addReveal(card, card, 0));
+        stage.classList.add('has-scroll-motion');
+        stage.querySelectorAll('.auth-inner, .preview').forEach(element => addReveal(element, element));
         return clearPending;
+      });
+      stageMedia.add('(prefers-reduced-motion: no-preference)', () => {
+        const overview = stage.querySelector('.content:not(.analytics-page)');
+        const analytics = stage.querySelector('.analytics-page');
+        const timelines = [];
+        const scrub = (trigger, end, build) => {
+          if (!trigger) return;
+          const timeline = gsap.timeline({ scrollTrigger: { trigger, start: 'top 85%', end: `+=${end}`, scrub: 1, invalidateOnRefresh: true } });
+          build(timeline);
+          timelines.push(timeline);
+        };
+
+        if (overview) {
+          const income = overview.querySelector('.income-card');
+          const buckets = [...overview.querySelectorAll('.bucket-grid .bucket')].slice(0, 4);
+          const activity = overview.querySelector('.activity-panel');
+          const rows = [...overview.querySelectorAll('.activity-row')].slice(0, 6);
+          scrub(overview, 1200, timeline => {
+            const heading = overview.querySelector('.welcome h1');
+            const title = overview.querySelector('.section-title h2');
+            if (heading) timeline.fromTo(heading, { y: 20, scale: .97 }, { y: -18, scale: 1.025, ease: 'none' }, 0);
+            if (income) timeline.fromTo(income, { y: 20, scale: .97 }, { y: -15, scale: 1.02, ease: 'none' }, .12);
+            buckets.forEach((card, index) => timeline.fromTo(card,
+              { y: 26 + (index > 0 ? 9 : 0), scale: .96, rotation: index % 2 ? 1 : -1 },
+              { y: index === 0 ? 0 : -8, scale: index === 0 ? 1 : 1.02, rotation: 0, ease: 'none' }, .28 + index * .075));
+            if (title) timeline.fromTo(title, { y: 15, scale: .98 }, { y: -12, scale: 1.02, ease: 'none' }, .42);
+            if (activity) timeline.fromTo(activity, { y: 24, scale: .985 }, { y: -6, scale: 1, ease: 'none' }, .58);
+            rows.forEach((row, index) => timeline.fromTo(row, { x: index % 2 ? 18 : -18, y: 14 }, { x: 0, y: 0, ease: 'none' }, .62 + index * .035));
+            const rings = buckets.flatMap(card => [...card.querySelectorAll('.ring-val')]);
+            rings.forEach(ring => {
+              const circumference = Number(ring.style.strokeDasharray) || 220;
+              const targetOffset = Number(ring.style.strokeDashoffset) || 0;
+              timeline.fromTo(ring, { strokeDashoffset: circumference }, { strokeDashoffset: targetOffset, ease: 'none' }, .18);
+            });
+            const bars = buckets.flatMap(card => [...card.querySelectorAll('.track i')]);
+            bars.forEach(bar => {
+              const target = bar.getBoundingClientRect().width;
+              const parent = bar.parentElement.getBoundingClientRect().width || 1;
+              timeline.fromTo(bar, { scaleX: 0 }, { scaleX: target / parent, transformOrigin: 'left center', ease: 'none' }, .22);
+            });
+          });
+        }
+        if (analytics) {
+          const cards = [...analytics.querySelectorAll('.chart-card')];
+          cards.forEach((card, index) => scrub(card, 900, timeline => {
+            timeline.fromTo(card, { y: 32, scale: .97 }, { y: -8, scale: 1.015, ease: 'none' }, 0);
+            const paths = [...card.querySelectorAll('.recharts-line-curve, .recharts-area-curve')];
+            paths.forEach(path => {
+              const length = path.getTotalLength?.() || 1;
+              gsap.set(path, { strokeDasharray: length, strokeDashoffset: length });
+              timeline.to(path, { strokeDashoffset: 0, ease: 'none' }, .2 + index * .08);
+            });
+            const legend = card.querySelector('.recharts-legend-wrapper');
+            if (legend) timeline.fromTo(legend, { x: 20, autoAlpha: .7 }, { x: 0, autoAlpha: 1, ease: 'none' }, .68);
+          }));
+        }
+        return () => {
+          timelines.forEach(timeline => timeline.kill());
+          stage.classList.remove('has-scroll-motion');
+        };
       });
       window.clearTimeout(refreshTimer);
       refreshTimer = window.setTimeout(() => ScrollTrigger.refresh(), 60);
@@ -82,9 +143,10 @@ export function ScrollRevealEffects() {
             invalidateOnRefresh: true,
           },
         });
-        parallax.to('.background-vignette', { y: -44, ease: 'none' }, 0)
-          .to('.nexora-orbits', { y: 38, x: 12, ease: 'none' }, 0)
-          .to('.background-noise', { y: -14, ease: 'none' }, 0);
+        parallax.to('.background-vignette', { y: -95, scale: 1.08, ease: 'none' }, 0)
+          .to('.nexora-orbits', { y: 70, x: 32, rotation: 2, ease: 'none' }, 0)
+          .to('.background-noise', { y: -28, ease: 'none' }, 0)
+          .to('.background-grid', { y: -42, ease: 'none' }, 0);
       });
     };
 
