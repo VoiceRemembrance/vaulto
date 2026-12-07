@@ -8,7 +8,7 @@ git add -A
 
 git diff --cached --name-only
 
-git commit -m "Scroll based animations 6.0 "
+git commit -m " Time Range & Remove Analytics Page "
 
 git push origin HEAD
 

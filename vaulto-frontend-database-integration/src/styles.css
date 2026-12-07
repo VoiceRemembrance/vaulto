@@ -1357,3 +1357,9 @@ main { position: relative; z-index: 1; min-height: calc(100vh - 76px); }
     transition-duration: .01ms !important;
   }
 }
+
+.range-selector { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.range-endpoint { display:flex; align-items:center; gap:6px; color:var(--text-soft); font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.08em; }
+.range-endpoint .month-selector { border-radius:12px; padding:7px 9px; gap:8px; }
+.range-endpoint .month-select-control select { width:90px; }
+@media (max-width:700px) { .range-selector { gap:7px; } .range-endpoint { flex-wrap:wrap; } .range-endpoint .month-selector { gap:5px; padding:7px; } .range-endpoint .month-select-control select { width:76px; font-size:11px; } }

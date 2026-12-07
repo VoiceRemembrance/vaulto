@@ -702,7 +702,9 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
   const [savingIncome, setSavingIncome] = useState(false);
   const [inspectBucket, setInspectBucket] = useState(null);
   const [inspectEntry, setInspectEntry] = useState(null);
-  const [duration, setDuration] = useState('last-6');
+  const [fromMonth, setFromMonth] = useState(currentMonth);
+  const [toMonth, setToMonth] = useState(currentMonth);
+  const [rangeError, setRangeError] = useState('');
   const [categoryHistory, setCategoryHistory] = useState({});
   const [historyLoading, setHistoryLoading] = useState(false);
 
@@ -725,7 +727,7 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
     return () => { active = false; };
   }, [entryYears]);
 
-  const range = useMemo(() => analyticsRange(duration, data.entries), [duration, data.entries]);
+  const range = useMemo(() => ({ start: `${fromMonth}-01`, end: `${toMonth}-31` }), [fromMonth, toMonth]);
   const charts = useMemo(() => buildAnalyticsCharts(range, data.entries, categoryHistory), [range, data.entries, categoryHistory]);
   const dayInterval = Math.max(0, Math.ceil(charts.rows.length / 10) - 1);
   const axisTick = { fill: '#8e8e98', fontSize: 11 };
@@ -753,47 +755,19 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
         <p>A clear view of where your pocket money goes — and how every rupee builds your future.</p>
       </div>
       <div className="month-anchor">
-        <div className="month-selector">
-          <CalendarDays size={15}/>
-          <div className="month-select-control">
-            <select
-              aria-label="Select month"
-              value={selectedMonthValue}
-              disabled={editing || savingIncome}
-              onChange={event => onMonthChange(`${selectedYear}-${event.target.value}`)}
-            >
-              {monthOptions.map(option => (
-                <option
-                  key={option.value}
-                  value={option.value}
-                  disabled={selectedYear === currentYear && Number(option.value) > Number(currentMonthValue)}
-                >{option.label}</option>
-              ))}
-            </select>
-            <ChevronDown size={13}/>
-          </div>
-          <div className="month-select-control year-select-control">
-            <select
-              aria-label="Select year"
-              value={selectedYear}
-              disabled={editing || savingIncome}
-              onChange={event => {
-                const year = Number(event.target.value);
-                const safeMonth = year === currentYear && Number(selectedMonthValue) > Number(currentMonthValue)
-                  ? currentMonthValue
-                  : selectedMonthValue;
-                onMonthChange(`${year}-${safeMonth}`);
-              }}
-            >
-              {years.map(year => <option key={year} value={year}>{year}</option>)}
-            </select>
-            <ChevronDown size={13}/>
-          </div>
+        <div className="range-selector">
+          {[['From', fromMonth, setFromMonth], ['To', toMonth, setToMonth]].map(([label, selected, setter]) => <div className="range-endpoint" key={label}>
+            <span>{label}</span><div className="month-selector">
+              <div className="month-select-control"><select aria-label={`${label} month`} value={selected.slice(5, 7)} onChange={event => { const next = `${selected.slice(0, 4)}-${event.target.value}`; if (label === 'From' && next > toMonth) setRangeError('From month must be on or before To month.'); else { setter(next); setRangeError(''); } }}>{monthOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select><ChevronDown size={13}/></div>
+              <div className="month-select-control year-select-control"><select aria-label={`${label} year`} value={selected.slice(0, 4)} onChange={event => { const next = `${event.target.value}-${selected.slice(5, 7)}`; if (label === 'From' && next > toMonth) setRangeError('From month must be on or before To month.'); else { setter(next); setRangeError(''); } }}>{years.map(year => <option key={year} value={year}>{year}</option>)}</select><ChevronDown size={13}/></div>
+            </div>
+          </div>)}
         </div>
       </div>
     </div>
 
     {error && <p className="error" role="alert">{error}</p>}
+    {rangeError && <p className="error" role="alert">{rangeError}</p>}
 
     <section className="income-card spotlight-card"><div>
       <span className="income-label"><Wallet size={16}/> MONTHLY INCOME</span>
@@ -811,20 +785,6 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
           <h2>Analytics &amp; Cashflow</h2>
           <p>Track where your money goes alongside payment methods and monthly income trends.</p>
         </div>
-        <label className="analytics-duration">
-          <CalendarDays size={15}/>
-          <span className="sr-only">Dashboard analytics duration</span>
-          <select value={duration} onChange={event => setDuration(event.target.value)}>
-            <option value="all">All</option>
-            <option value="this-month">This month</option>
-            <option value="last-month">Last month</option>
-            <option value="last-2">Last 2 months</option>
-            <option value="last-3">Last 3 months</option>
-            <option value="last-6">Last 6 months</option>
-            {entryYears.map(year => <option key={year} value={`year-${year}`}>{year}</option>)}
-          </select>
-          <ChevronDown size={14}/>
-        </label>
       </div>
 
       <div className="dashboard-analytics-grid">
@@ -842,7 +802,7 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
           </div>
           <div className="chart dashboard-primary-chart">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart key={duration} data={charts.rows} margin={{ top: 14, right: 18, left: 4, bottom: 4 }}>
+              <AreaChart key={`${range.start}-${range.end}`} data={charts.rows} margin={{ top: 14, right: 18, left: 4, bottom: 4 }}>
                 <defs>
                   <filter id="dashCurveGlow" x="-10%" y="-20%" width="120%" height="140%">
                     <feDropShadow dx="0" dy="0" stdDeviation="3.5" floodColor="#EF3B3A" floodOpacity="0.45"/>
@@ -943,7 +903,7 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
             </div>
             <div className="chart mini-chart">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart key={duration} data={charts.incomeRows} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
+                <AreaChart key={`${range.start}-${range.end}`} data={charts.incomeRows} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="dashboardIncomeFill" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="0%" stopColor="#EF3B3A" stopOpacity=".34"/>
@@ -1074,15 +1034,15 @@ function Analytics({ data, buckets }) {
     <div className="welcome"><div><span className="eyebrow-pill"><i className="eyebrow-dot" aria-hidden="true"/> YOUR MONEY, OVER TIME</span><h1>Financial <em>analytics.</em></h1><p>Explore your actual income and transaction activity.</p></div>{durationSelector}</div>
     {historyError && <p className="error" role="alert">{historyError}</p>}
     <section className="chart-card spotlight-card"><div className="chart-head"><div><small>DAILY CATEGORY ACTIVITY</small><h2>Where your money goes</h2><p>Actual tracked amounts over the selected duration.</p></div><span className="chart-tag">INR · ₹</span></div>
-      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><LineChart key={duration} data={charts.rows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}>{grid}<XAxis dataKey="date" axisLine={false} tickLine={false} tick={axisTick} tickFormatter={tickDate} interval={dayInterval} minTickGap={20}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={dateText} formatter={(value, name) => [money(value), name]} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/>{charts.categories.map(series => <Line {...(!chartMotionDisabled && visibleCharts.has(0) ? { isAnimationActive: true, animationDuration: 680, animationEasing: 'ease-out' } : { isAnimationActive: false })} key={series.dataKey} type="linear" dataKey={series.dataKey} name={series.label} stroke={series.color} strokeWidth={2.2} dot={false} activeDot={{ r: 5 }}/>)}</LineChart></ResponsiveContainer></div>
+      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><LineChart key={`${range.start}-${range.end}`} data={charts.rows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}>{grid}<XAxis dataKey="date" axisLine={false} tickLine={false} tick={axisTick} tickFormatter={tickDate} interval={dayInterval} minTickGap={20}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={dateText} formatter={(value, name) => [money(value), name]} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/>{charts.categories.map(series => <Line {...(!chartMotionDisabled && visibleCharts.has(0) ? { isAnimationActive: true, animationDuration: 680, animationEasing: 'ease-out' } : { isAnimationActive: false })} key={series.dataKey} type="linear" dataKey={series.dataKey} name={series.label} stroke={series.color} strokeWidth={2.2} dot={false} activeDot={{ r: 5 }}/>)}</LineChart></ResponsiveContainer></div>
       {!charts.categories.length && <p className="analytics-empty">{historyLoading ? 'Loading historical category names…' : 'No category transactions in this duration.'}</p>}
     </section>
     <section className="chart-card spotlight-card"><div className="chart-head"><div><small>MONTHLY TOTALS</small><h2>Your monthly income</h2><p>Total income over the selected duration.</p></div><span className="chart-tag">INR · ₹</span></div>
-      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart key={duration} data={charts.incomeRows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}><defs><linearGradient id="analyticsIncomeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#EF3B3A" stopOpacity=".3"/><stop offset="100%" stopColor="#EF3B3A" stopOpacity="0"/></linearGradient></defs>{grid}<XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={24}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={(_, payload) => payload?.[0]?.payload?.month ? monthLabel(payload[0].payload.month) : ''} formatter={value => [money(value), 'Income']} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/><Area {...(!chartMotionDisabled && visibleCharts.has(1) ? { isAnimationActive: true, animationDuration: 680, animationEasing: 'ease-out' } : { isAnimationActive: false })} type="linear" dataKey="income" name="Income" stroke="#EF3B3A" fill="url(#analyticsIncomeFill)" strokeWidth={2.8} connectNulls={false} dot={{ r: 4, fill: '#EF3B3A' }} activeDot={{ r: 6, fill: '#FF5B5A', stroke: '#09090b', strokeWidth: 2 }}/></AreaChart></ResponsiveContainer></div>
+      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart key={`${range.start}-${range.end}`} data={charts.incomeRows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}><defs><linearGradient id="analyticsIncomeFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#EF3B3A" stopOpacity=".3"/><stop offset="100%" stopColor="#EF3B3A" stopOpacity="0"/></linearGradient></defs>{grid}<XAxis dataKey="label" axisLine={false} tickLine={false} tick={axisTick} interval="preserveStartEnd" minTickGap={24}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={(_, payload) => payload?.[0]?.payload?.month ? monthLabel(payload[0].payload.month) : ''} formatter={value => [money(value), 'Income']} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/><Area {...(!chartMotionDisabled && visibleCharts.has(1) ? { isAnimationActive: true, animationDuration: 680, animationEasing: 'ease-out' } : { isAnimationActive: false })} type="linear" dataKey="income" name="Income" stroke="#EF3B3A" fill="url(#analyticsIncomeFill)" strokeWidth={2.8} connectNulls={false} dot={{ r: 4, fill: '#EF3B3A' }} activeDot={{ r: 6, fill: '#FF5B5A', stroke: '#09090b', strokeWidth: 2 }}/></AreaChart></ResponsiveContainer></div>
       {!charts.incomeRows.some(row => row.income !== null) && <p className="analytics-empty">No saved income records in this duration.</p>}
     </section>
     <section className="chart-card spotlight-card"><div className="chart-head"><div><small>DAILY PAYMENT ACTIVITY</small><h2>How you paid</h2><p>Amount by transaction method over the selected duration.</p></div><span className="chart-tag">INR · ₹</span></div>
-      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><LineChart key={duration} data={charts.rows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}>{grid}<XAxis dataKey="date" axisLine={false} tickLine={false} tick={axisTick} tickFormatter={tickDate} interval={dayInterval} minTickGap={20}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={dateText} formatter={(value, name) => [money(value), name]} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/>{ANALYTICS_PAYMENT_METHODS.map(method => <Line {...(!chartMotionDisabled && visibleCharts.has(2) ? { isAnimationActive: true, animationDuration: 680, animationEasing: 'ease-out' } : { isAnimationActive: false })} key={method.name} type="linear" dataKey={`payment_${method.name}`} name={method.name} stroke={method.color} strokeWidth={2.2} dot={false} activeDot={{ r: 5 }}/>)}</LineChart></ResponsiveContainer></div>
+      <div className="chart analytics-chart"><ResponsiveContainer width="100%" height="100%"><LineChart key={`${range.start}-${range.end}`} data={charts.rows} margin={{ top: 12, right: 18, left: 4, bottom: 4 }}>{grid}<XAxis dataKey="date" axisLine={false} tickLine={false} tick={axisTick} tickFormatter={tickDate} interval={dayInterval} minTickGap={20}/><YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={64}/><Tooltip labelFormatter={dateText} formatter={(value, name) => [money(value), name]} contentStyle={analyticsTooltipStyle}/><Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 16 }}/>{ANALYTICS_PAYMENT_METHODS.map(method => <Line {...(!chartMotionDisabled && visibleCharts.has(2) ? { isAnimationActive: true, animationDuration: 680, animationEasing: 'ease-out' } : { isAnimationActive: false })} key={method.name} type="linear" dataKey={`payment_${method.name}`} name={method.name} stroke={method.color} strokeWidth={2.2} dot={false} activeDot={{ r: 5 }}/>)}</LineChart></ResponsiveContainer></div>
       {!charts.hasTransactions && <p className="analytics-empty">No transactions in this duration. Payment methods show zero activity.</p>}
     </section>
     <p className="disclaimer">Analytics show recorded transactions. Investment values represent contributions, not market returns.</p>
