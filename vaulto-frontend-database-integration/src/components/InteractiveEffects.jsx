@@ -84,7 +84,6 @@ export function ScrollRevealEffects() {
           const buckets = [...overview.querySelectorAll('.bucket-grid .bucket')].slice(0, 4);
           const analyticsSection = overview.querySelector('.dashboard-analytics-section');
           const activity = overview.querySelector('.activity-panel');
-          const rows = [...overview.querySelectorAll('.activity-row')].slice(0, 8);
 
           scrub(overview, 850, timeline => {
             if (heading) timeline.fromTo(heading, { y: 18, scale: .975 }, { y: -14, scale: 1.02, ease: 'none' }, 0);
@@ -114,31 +113,69 @@ export function ScrollRevealEffects() {
             const pieBox = analyticsSection.querySelector('.pie-box');
             const pieItems = [...analyticsSection.querySelectorAll('.pie-legend li')];
 
-            scrub(analyticsSection, 680, timeline => {
-              if (analyticsHead) timeline.fromTo(analyticsHead, { y: 22, autoAlpha: .72 }, { y: 0, autoAlpha: 1, ease: 'none' }, 0);
-              if (mainChartCard) timeline.fromTo(mainChartCard, { y: 34, scale: .97 }, { y: 0, scale: 1, ease: 'none' }, .08);
+            scrub(analyticsSection, 580, timeline => {
+              if (analyticsHead) timeline.fromTo(analyticsHead, { y: 20, autoAlpha: .75 }, { y: 0, autoAlpha: 1, ease: 'none' }, 0);
+              if (mainChartCard) timeline.fromTo(mainChartCard, { y: 32, scale: .975 }, { y: 0, scale: 1, ease: 'none' }, .06);
               sideCards.forEach((card, index) => timeline.fromTo(card,
-                { y: 30, x: 16, scale: .97 },
-                { y: 0, x: 0, scale: 1, ease: 'none' }, .14 + index * .12));
-              if (pieBox) timeline.fromTo(pieBox, { scale: .88, rotation: -10 }, { scale: 1, rotation: 0, ease: 'none' }, .22);
-              pieItems.forEach((item, index) => timeline.fromTo(item, { x: 14, autoAlpha: .5 }, { x: 0, autoAlpha: 1, ease: 'none' }, .26 + index * .05));
-              const curves = [...analyticsSection.querySelectorAll('.recharts-area-curve, .recharts-line-curve')];
-              curves.forEach((curve, index) => {
-                const length = curve.getTotalLength?.() || 0;
-                if (length > 0) {
-                  gsap.set(curve, { strokeDasharray: length, strokeDashoffset: length });
-                  timeline.to(curve, { strokeDashoffset: 0, ease: 'none' }, .16 + index * .04);
-                }
-              });
+                { y: 28, x: 14, scale: .975 },
+                { y: 0, x: 0, scale: 1, ease: 'none' }, .12 + index * .1));
+              if (pieBox) timeline.fromTo(pieBox, { scale: .88, rotation: -10 }, { scale: 1, rotation: 0, ease: 'none' }, .2);
+              pieItems.forEach((item, index) => timeline.fromTo(item, { x: 12, autoAlpha: .55 }, { x: 0, autoAlpha: 1, ease: 'none' }, .24 + index * .05));
             });
           }
 
           if (activity) {
-            scrub(activity, 620, timeline => {
-              timeline.fromTo(activity, { y: 26, scale: .985 }, { y: 0, scale: 1, ease: 'none' }, 0);
-              rows.forEach((row, index) => timeline.fromTo(row, { x: index % 2 ? 18 : -18, y: 14 }, { x: 0, y: 0, ease: 'none' }, .08 + index * .045));
+            scrub(activity, 520, timeline => {
+              timeline.fromTo(activity, { y: 24, scale: .985 }, { y: 0, scale: 1, ease: 'none' }, 0);
             });
           }
+
+          const dynamicEntries = [];
+          const bindDynamicNodes = () => {
+            for (let i = dynamicEntries.length - 1; i >= 0; i--) {
+              if (!dynamicEntries[i].node.isConnected) {
+                dynamicEntries[i].timeline.kill();
+                dynamicEntries.splice(i, 1);
+              }
+            }
+            if (analyticsSection) {
+              const curves = [...analyticsSection.querySelectorAll('.recharts-area-curve, .recharts-line-curve')];
+              curves.forEach((curve, index) => {
+                if (curve.dataset.vaultoCurveBound === '1') return;
+                const length = curve.getTotalLength?.() || 0;
+                const card = curve.closest('.chart-card');
+                if (length <= 0 || !card) return;
+                curve.dataset.vaultoCurveBound = '1';
+                const curveTimeline = gsap.timeline({
+                  scrollTrigger: { trigger: card, start: 'top 92%', end: 'top 48%', scrub: 0.8, invalidateOnRefresh: true },
+                });
+                curveTimeline.fromTo(
+                  curve,
+                  { strokeDasharray: length, strokeDashoffset: length },
+                  { strokeDashoffset: 0, ease: 'none' },
+                  Math.min(0.25, index * 0.04),
+                );
+                timelines.push(curveTimeline);
+                dynamicEntries.push({ node: curve, timeline: curveTimeline });
+              });
+            }
+            if (activity) {
+              const rows = [...activity.querySelectorAll('.activity-row')].slice(0, 8);
+              rows.forEach((row, index) => {
+                if (row.dataset.vaultoRowBound === '1') return;
+                row.dataset.vaultoRowBound = '1';
+                const rowTimeline = gsap.timeline({
+                  scrollTrigger: { trigger: row, start: 'top 95%', end: 'top 62%', scrub: 0.75, invalidateOnRefresh: true },
+                });
+                rowTimeline.fromTo(row, { x: index % 2 ? 16 : -16, y: 12 }, { x: 0, y: 0, ease: 'none' }, 0);
+                timelines.push(rowTimeline);
+                dynamicEntries.push({ node: row, timeline: rowTimeline });
+              });
+            }
+          };
+
+          bindDynamicNodes();
+          overview._bindDynamicNodes = bindDynamicNodes;
         }
         if (analytics) {
           const cards = [...analytics.querySelectorAll('.chart-card')];
@@ -156,6 +193,11 @@ export function ScrollRevealEffects() {
         }
         return () => {
           timelines.forEach(timeline => timeline.kill());
+          if (overview) delete overview._bindDynamicNodes;
+          stage.querySelectorAll('[data-vaulto-curve-bound], [data-vaulto-row-bound]').forEach(el => {
+            el.removeAttribute('data-vaulto-curve-bound');
+            el.removeAttribute('data-vaulto-row-bound');
+          });
           stage.classList.remove('has-scroll-motion');
         };
       });
@@ -166,20 +208,42 @@ export function ScrollRevealEffects() {
     const buildBackgroundParallax = () => {
       backgroundMedia?.revert();
       backgroundMedia = gsap.matchMedia();
+      backgroundMedia.add('(prefers-reduced-motion: no-preference)', () => {
+        const trailFlow = gsap.timeline({
+          scrollTrigger: {
+            trigger: document.documentElement,
+            start: 0,
+            end: 'max',
+            scrub: 0.65,
+            invalidateOnRefresh: true,
+          },
+        });
+        trailFlow.to('.trail-flow-1', { strokeDashoffset: -760, ease: 'none' }, 0)
+          .to('.trail-flow-2', { strokeDashoffset: 680, ease: 'none' }, 0)
+          .to('.trail-flow-3', { strokeDashoffset: -540, ease: 'none' }, 0)
+          .to('.trail-flow-4', { strokeDashoffset: -620, ease: 'none' }, 0)
+          .to('.trail-flow-5', { strokeDashoffset: 560, ease: 'none' }, 0)
+          .to('.background-vignette', { y: -70, scale: 1.05, ease: 'none' }, 0);
+      });
       backgroundMedia.add('(min-width: 761px) and (prefers-reduced-motion: no-preference)', () => {
         const parallax = gsap.timeline({
           scrollTrigger: {
             trigger: document.documentElement,
             start: 0,
             end: 'max',
-            scrub: 0.8,
+            scrub: 0.75,
             invalidateOnRefresh: true,
           },
         });
-        parallax.to('.background-vignette', { y: -95, scale: 1.08, ease: 'none' }, 0)
-          .to('.nexora-orbits', { y: 70, x: 32, rotation: 2, ease: 'none' }, 0)
+        parallax.to('.trail-layer-far', { y: -48, x: 24, ease: 'none' }, 0)
+          .to('.trail-layer-mid', { y: -96, x: -34, rotation: -1.4, transformOrigin: 'center center', ease: 'none' }, 0)
+          .to('.trail-layer-near', { y: -145, x: 42, rotation: 1.6, transformOrigin: 'center center', ease: 'none' }, 0)
+          .to('.nexora-orbits', { y: 72, x: 32, rotation: 2.2, ease: 'none' }, 0)
+          .to('.star-far', { y: -36, ease: 'none' }, 0)
+          .to('.star-mid', { y: -78, rotation: 18, ease: 'none' }, 0)
+          .to('.star-near', { y: -124, rotation: -24, ease: 'none' }, 0)
           .to('.background-noise', { y: -28, ease: 'none' }, 0)
-          .to('.background-grid', { y: -42, ease: 'none' }, 0);
+          .to('.background-grid', { y: -48, ease: 'none' }, 0);
       });
     };
 
@@ -189,7 +253,11 @@ export function ScrollRevealEffects() {
     const mutations = new MutationObserver(records => {
       const pageChanged = records.some(record => [...record.addedNodes, ...record.removedNodes].some(containsStage));
       window.clearTimeout(refreshTimer);
-      refreshTimer = window.setTimeout(() => ScrollTrigger.refresh(), 80);
+      refreshTimer = window.setTimeout(() => {
+        const overviewEl = document.querySelector('.page-stage .content:not(.analytics-page)');
+        overviewEl?._bindDynamicNodes?.();
+        ScrollTrigger.refresh();
+      }, 80);
       if (pageChanged) {
         window.clearTimeout(rebuildTimer);
         rebuildTimer = window.setTimeout(buildStage, 40);

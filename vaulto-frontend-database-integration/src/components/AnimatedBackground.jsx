@@ -1,19 +1,21 @@
 import { useEffect, useRef } from 'react';
 import { useLenis } from 'lenis/react';
 
-// Restrained, minimal floating '$' markers at subtle opacity so foreground typography stays razor-sharp.
-const floatingDollars = [
-  { x: '7%', y: '22%', size: 28, speed: 16, delay: -2, layer: 'mid' },
-  { x: '16%', y: '78%', size: 22, speed: 19, delay: -7, layer: 'far' },
-  { x: '84%', y: '18%', size: 32, speed: 17, delay: -4, layer: 'near' },
-  { x: '91%', y: '54%', size: 24, speed: 15, delay: -9, layer: 'mid' },
-  { x: '76%', y: '82%', size: 26, speed: 20, delay: -11, layer: 'far' },
-  { x: '44%', y: '14%', size: 20, speed: 18, delay: -5, layer: 'far' },
-  { x: '62%', y: '88%', size: 22, speed: 16, delay: -3, layer: 'mid' },
-  { x: '94%', y: '84%', size: 30, speed: 21, delay: -12, layer: 'near' },
+// Subtle 4-point star sparkles placed around dashboard margins with depth parallax layers.
+const starSparkles = [
+  { x: '4.5%', y: '17%', size: 13, opacity: 0.48, delay: -1.2, dur: 5.4, layer: 'mid' },
+  { x: '92.5%', y: '14%', size: 15, opacity: 0.56, delay: -2.8, dur: 6.2, layer: 'near' },
+  { x: '7.5%', y: '49%', size: 10, opacity: 0.36, delay: -0.6, dur: 4.8, layer: 'far' },
+  { x: '95%', y: '44%', size: 12, opacity: 0.44, delay: -3.5, dur: 5.8, layer: 'mid' },
+  { x: '5.5%', y: '81%', size: 14, opacity: 0.46, delay: -2.1, dur: 6.6, layer: 'near' },
+  { x: '89%', y: '74%', size: 11, opacity: 0.38, delay: -4.2, dur: 5.2, layer: 'far' },
+  { x: '26%', y: '10%', size: 9, opacity: 0.32, delay: -1.9, dur: 6.8, layer: 'far' },
+  { x: '74%', y: '88%', size: 12, opacity: 0.42, delay: -3.1, dur: 5.6, layer: 'mid' },
+  { x: '94%', y: '91%', size: 16, opacity: 0.62, delay: -0.9, dur: 4.9, layer: 'near' },
+  { x: '49%', y: '92%', size: 10, opacity: 0.34, delay: -2.4, dur: 6.1, layer: 'far' },
 ];
 
-// Fine crimson ember sparks inspired by Nexora's subtle orbital particles.
+// Fine crimson ember sparks drifting gently across the dark canvas.
 const embers = [
   { x: '12%', y: '32%', size: 3, delay: -1, duration: 7 },
   { x: '27%', y: '16%', size: 2, delay: -3, duration: 9 },
@@ -24,6 +26,140 @@ const embers = [
   { x: '53%', y: '24%', size: 2, delay: -2.5, duration: 9.5 },
   { x: '93%', y: '38%', size: 3, delay: -4.5, duration: 7 },
 ];
+
+function FlowingRedTrails() {
+  return (
+    <svg
+      className="flowing-trails"
+      viewBox="0 0 1440 900"
+      preserveAspectRatio="xMidYMid slice"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <linearGradient id="trail-crimson-main" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#EF3B3A" stopOpacity="0" />
+          <stop offset="22%" stopColor="#EF3B3A" stopOpacity="0.65" />
+          <stop offset="55%" stopColor="#FF6B6B" stopOpacity="0.92" />
+          <stop offset="82%" stopColor="#C81E24" stopOpacity="0.55" />
+          <stop offset="100%" stopColor="#EF3B3A" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id="trail-crimson-soft" x1="100%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#EF3B3A" stopOpacity="0" />
+          <stop offset="25%" stopColor="#DC2626" stopOpacity="0.48" />
+          <stop offset="55%" stopColor="#FF7A7A" stopOpacity="0.72" />
+          <stop offset="85%" stopColor="#991B1B" stopOpacity="0.38" />
+          <stop offset="100%" stopColor="#EF3B3A" stopOpacity="0" />
+        </linearGradient>
+        <linearGradient id="trail-ribbon-aura" x1="0%" y1="15%" x2="100%" y2="85%">
+          <stop offset="0%" stopColor="#B91C1C" stopOpacity="0" />
+          <stop offset="35%" stopColor="#EF3B3A" stopOpacity="0.18" />
+          <stop offset="68%" stopColor="#DC2626" stopOpacity="0.14" />
+          <stop offset="100%" stopColor="#7F1D1D" stopOpacity="0" />
+        </linearGradient>
+        <filter id="trail-ribbon-blur" x="-15%" y="-15%" width="130%" height="130%">
+          <feGaussianBlur stdDeviation="16" />
+        </filter>
+      </defs>
+
+      {/* Far layer: wide soft crimson ambient energy ribbons */}
+      <g className="trail-layer trail-layer-far">
+        <path
+          className="trail-ribbon"
+          d="M -140 160 C 260 30, 520 420, 890 330 C 1190 255, 1360 520, 1590 740"
+          fill="none"
+          stroke="url(#trail-ribbon-aura)"
+          strokeWidth="26"
+          strokeLinecap="round"
+          filter="url(#trail-ribbon-blur)"
+        />
+        <path
+          className="trail-ribbon"
+          d="M 1570 110 C 1210 240, 1010 530, 620 625 C 310 700, 110 810, -140 930"
+          fill="none"
+          stroke="url(#trail-ribbon-aura)"
+          strokeWidth="22"
+          strokeLinecap="round"
+          filter="url(#trail-ribbon-blur)"
+        />
+      </g>
+
+      {/* Mid layer: luminous flowing red light trails driven by scroll progress */}
+      <g className="trail-layer trail-layer-mid">
+        <path
+          className="trail-halo"
+          d="M -110 210 C 225 90, 485 390, 845 310 C 1165 240, 1315 470, 1560 660"
+          fill="none"
+          stroke="url(#trail-crimson-main)"
+          strokeWidth="8"
+          strokeLinecap="round"
+        />
+        <path
+          className="trail-flow trail-flow-1"
+          d="M -110 210 C 225 90, 485 390, 845 310 C 1165 240, 1315 470, 1560 660"
+          fill="none"
+          stroke="url(#trail-crimson-main)"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeDasharray="460 190 260 170"
+        />
+
+        <path
+          className="trail-halo"
+          d="M 1545 160 C 1195 290, 990 540, 600 630 C 300 700, 90 785, -120 895"
+          fill="none"
+          stroke="url(#trail-crimson-soft)"
+          strokeWidth="7"
+          strokeLinecap="round"
+        />
+        <path
+          className="trail-flow trail-flow-2"
+          d="M 1545 160 C 1195 290, 990 540, 600 630 C 300 700, 90 785, -120 895"
+          fill="none"
+          stroke="url(#trail-crimson-soft)"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          strokeDasharray="360 170 220 180"
+        />
+
+        <path
+          className="trail-flow trail-flow-3"
+          d="M -90 735 C 275 615, 580 785, 960 685 C 1245 610, 1385 415, 1565 275"
+          fill="none"
+          stroke="url(#trail-crimson-main)"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeDasharray="320 210 180 190"
+        />
+      </g>
+
+      {/* Near layer: crisp fine crimson threads & orbital glow nodes */}
+      <g className="trail-layer trail-layer-near">
+        <path
+          className="trail-flow trail-flow-4"
+          d="M -95 232 C 230 115, 495 408, 855 326 C 1170 256, 1320 484, 1560 682"
+          fill="none"
+          stroke="url(#trail-crimson-main)"
+          strokeWidth="1.2"
+          strokeLinecap="round"
+          strokeDasharray="240 230 150 240"
+        />
+        <path
+          className="trail-flow trail-flow-5"
+          d="M 1540 184 C 1185 312, 975 556, 585 648 C 290 718, 80 798, -120 912"
+          fill="none"
+          stroke="url(#trail-crimson-soft)"
+          strokeWidth="1.1"
+          strokeLinecap="round"
+          strokeDasharray="210 240 130 220"
+        />
+        <circle className="orbit-spark" cx="845" cy="310" r="2.8" />
+        <circle className="orbit-spark orbit-spark-2" cx="600" cy="630" r="2.4" />
+        <circle className="orbit-spark" cx="1290" cy="465" r="2.2" />
+      </g>
+    </svg>
+  );
+}
 
 function OrbitalArcs() {
   return (
@@ -134,6 +270,7 @@ export default function AnimatedBackground() {
         <div className="background-vignette" />
         <div className="background-grid" />
         <div className="background-noise" />
+        <FlowingRedTrails />
         <OrbitalArcs />
 
         <div className="ember-particles">
@@ -152,20 +289,23 @@ export default function AnimatedBackground() {
           ))}
         </div>
 
-        <div className="floating-dollars">
-          {floatingDollars.map((item, index) => (
+        <div className="star-sparkles">
+          {starSparkles.map((star, index) => (
             <span
               key={index}
-              className={`dollar-glyph dollar-${item.layer}`}
+              className={`star-sparkle star-${star.layer}`}
               style={{
-                '--dx': item.x,
-                '--dy': item.y,
-                '--dsize': `${item.size}px`,
-                '--dspeed': `${item.speed}s`,
-                '--ddelay': `${item.delay}s`,
+                '--sx': star.x,
+                '--sy': star.y,
+                '--ssize': `${star.size}px`,
+                '--sopacity': star.opacity,
+                '--sdelay': `${star.delay}s`,
+                '--sdur': `${star.dur}s`,
               }}
             >
-              $
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M12 0 C13.2 8.2 15.8 10.8 24 12 C15.8 13.2 13.2 15.8 12 24 C10.8 15.8 8.2 13.2 0 12 C8.2 10.8 10.8 8.2 12 0 Z" />
+              </svg>
             </span>
           ))}
         </div>

@@ -732,6 +732,11 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
   const amountTick = val => val >= 1000 ? `₹${(val / 1000).toLocaleString('en-IN')}k` : `₹${val}`;
   const grid = <CartesianGrid strokeDasharray="3 5" vertical={false} stroke="rgba(255,255,255,.07)"/>;
   const totalPayments = charts.paymentBreakdown.reduce((sum, item) => sum + item.value, 0);
+  const recordedIncomeRows = charts.incomeRows.filter(row => row.income !== null);
+  const latestIncomePoint = recordedIncomeRows.length ? recordedIncomeRows[recordedIncomeRows.length - 1] : null;
+  const totalTrackedActivity = charts.categories.reduce((sum, series) => (
+    sum + charts.rows.reduce((rowSum, row) => rowSum + (Number(row[series.dataKey]) || 0), 0)
+  ), 0);
 
   const monthEntries = data.entries
     .filter(entry => entry.month === month)
@@ -830,15 +835,22 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
               <h2>Where your money goes</h2>
               <p>Tracked category amounts across the selected duration.</p>
             </div>
-            <span className="chart-tag">INR · ₹</span>
+            <div className="chart-head-tags">
+              {totalTrackedActivity > 0 && <span className="chart-tag chart-tag-accent">{money(totalTrackedActivity)} tracked</span>}
+              <span className="chart-tag">INR · ₹</span>
+            </div>
           </div>
           <div className="chart dashboard-primary-chart">
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart key={duration} data={charts.rows} margin={{ top: 14, right: 18, left: 4, bottom: 4 }}>
                 <defs>
+                  <filter id="dashCurveGlow" x="-10%" y="-20%" width="120%" height="140%">
+                    <feDropShadow dx="0" dy="0" stdDeviation="3.5" floodColor="#EF3B3A" floodOpacity="0.45"/>
+                  </filter>
                   {charts.categories.map((series, index) => (
                     <linearGradient key={series.dataKey} id={`dashCatFill_${index}`} x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={series.color} stopOpacity={index === 0 ? 0.34 : 0.14}/>
+                      <stop offset="0%" stopColor={series.color} stopOpacity={index === 0 ? 0.36 : 0.14}/>
+                      <stop offset="65%" stopColor={series.color} stopOpacity={index === 0 ? 0.1 : 0.03}/>
                       <stop offset="100%" stopColor={series.color} stopOpacity="0"/>
                     </linearGradient>
                   ))}
@@ -846,7 +858,7 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
                 {grid}
                 <XAxis dataKey="date" axisLine={false} tickLine={false} tick={axisTick} tickFormatter={tickDate} interval={dayInterval} minTickGap={20}/>
                 <YAxis axisLine={false} tickLine={false} tick={axisTick} tickFormatter={amountTick} width={60}/>
-                <Tooltip labelFormatter={dateText} formatter={(val, name) => [money(val), name]} contentStyle={analyticsTooltipStyle}/>
+                <Tooltip labelFormatter={dateText} formatter={(val, name) => [money(val), name]} contentStyle={analyticsTooltipStyle} cursor={{ stroke: 'rgba(239, 59, 58, .45)', strokeDasharray: '3 3' }}/>
                 <Legend iconType="circle" wrapperStyle={{ color: '#a1a1aa', fontSize: 12, paddingTop: 14 }}/>
                 {charts.categories.map((series, index) => (
                   <Area
@@ -858,8 +870,9 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
                     stroke={series.color}
                     fill={`url(#dashCatFill_${index})`}
                     strokeWidth={index === 0 ? 2.8 : 2.1}
-                    dot={false}
-                    activeDot={{ r: 5, stroke: '#09090b', strokeWidth: 2 }}
+                    style={index === 0 ? { filter: 'url(#dashCurveGlow)' } : undefined}
+                    dot={index === 0 && charts.rows.length <= 45 ? { r: 2.5, fill: '#09090b', stroke: series.color, strokeWidth: 1.8 } : false}
+                    activeDot={{ r: 5.5, fill: series.color, stroke: '#ffffff', strokeWidth: 1.5 }}
                   />
                 ))}
               </AreaChart>
@@ -926,7 +939,7 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
                 <small>INCOME TREND</small>
                 <h2>Monthly income</h2>
               </div>
-              <span className="chart-tag">INR · ₹</span>
+              <span className="chart-tag">{latestIncomePoint ? money(latestIncomePoint.income) : 'INR · ₹'}</span>
             </div>
             <div className="chart mini-chart">
               <ResponsiveContainer width="100%" height="100%">
@@ -981,7 +994,7 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
         </div>
         <span className="activity-meta">{bucket.name} · {new Date(entry.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
         <strong className="activity-amount">{money(entry.amount)}</strong>
-        <span className="activity-status">{entry.direction === 'remove' ? 'Entry removed' : 'Entry added'}</span>
+        <span className={entry.direction === 'remove' ? 'activity-status removed' : 'activity-status added'}>{entry.direction === 'remove' ? 'Entry removed' : 'Entry added'}</span>
         <button onClick={event => { event.stopPropagation(); del(entry.id); }} title="Delete entry" aria-label={`Delete ${entry.title}`}><Trash2 size={15}/></button>
       </div>;
     }) : <div className="empty">No transactions recorded for {monthName(month)}.</div>}</div>
