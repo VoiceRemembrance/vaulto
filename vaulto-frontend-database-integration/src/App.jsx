@@ -741,7 +741,10 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
   ), 0);
 
   const monthEntries = data.entries
-    .filter(entry => entry.month === month)
+    .filter(entry => {
+      const date = String(entry.date).slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(date) && date >= range.start && date <= range.end;
+    })
     .slice()
     .sort((a, b) => new Date(b.date) - new Date(a.date) || Number(b.id) - Number(a.id));
   const allocatedTotal = buckets.reduce((sum, bucket) => sum + Math.max(0, currentTotals[bucket.id]), 0);
@@ -927,7 +930,7 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
     <section className="activity-panel spotlight-card">
       <div className="activity-heading">
         <span className="activity-heading-icon"><ReceiptText size={18}/></span>
-        <div><h2>Latest Activity</h2><p>Your recent entries</p></div>
+        <div><h2>Your Activities</h2></div>
       </div>
       <div className="activity-list">{busy ? <div className="empty">Loading your financial records…</div> : monthEntries.length ? monthEntries.map(entry => {
       const bucket = buckets.find(item => item.id === entry.bucket)
@@ -957,7 +960,7 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
         <span className={entry.direction === 'remove' ? 'activity-status removed' : 'activity-status added'}>{entry.direction === 'remove' ? 'Entry removed' : 'Entry added'}</span>
         <button onClick={event => { event.stopPropagation(); del(entry.id); }} title="Delete entry" aria-label={`Delete ${entry.title}`}><Trash2 size={15}/></button>
       </div>;
-    }) : <div className="empty">No transactions recorded for {monthName(month)}.</div>}</div>
+    }) : <div className="empty">No activities found for this date range.</div>}</div>
     </section>
     <p className="disclaimer"><ShieldCheck size={14}/> Planning guideline, not financial advice. {buckets.find(bucket => bucket.id === 'investment')?.name} values show contributions only — not market returns.</p>
 

@@ -8,7 +8,7 @@ git add -A
 
 git diff --cached --name-only
 
-git commit -m " Time Range & Remove Analytics Page "
+git commit -m " Beautify Time Range  "
 
 git push origin HEAD
 
