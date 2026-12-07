@@ -148,3 +148,18 @@ class MonthlyCategorySettingsOut(BaseModel):
     investment_name: str
     emergency_name: str
     model_config = ConfigDict(from_attributes=True)
+
+
+class AIChatIn(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    conversation_id: str | None = Field(default=None, max_length=36)
+    start_month: str | None = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    end_month: str | None = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+
+
+class AIConversationOut(BaseModel):
+    id: str
+    title: str
+    messages: list[dict]
+    created_at: datetime
+    updated_at: datetime

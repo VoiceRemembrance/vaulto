@@ -8,7 +8,7 @@ git add -A
 
 git diff --cached --name-only
 
-git commit -m " Minor Changes"
+git commit -m " AI Chatbox"
 
 git push origin HEAD
 

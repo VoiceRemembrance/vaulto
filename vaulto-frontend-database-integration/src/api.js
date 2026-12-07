@@ -32,4 +32,9 @@ export const api = {
   createTransaction: payload => request('/api/transactions', {method:'POST',body:JSON.stringify(payload)}),
   deleteTransaction: id => request(`/api/transactions/${encodeURIComponent(id)}`, {method:'DELETE'}),
   summary: month => request(`/api/dashboard/summary?month=${encodeURIComponent(month)}`),
+  aiChat: payload => request('/api/ai/chat', {method:'POST',body:JSON.stringify(payload)}),
+  aiConversations: () => request('/api/ai/conversations'),
+  aiConversation: id => request(`/api/ai/conversations/${encodeURIComponent(id)}`),
+  deleteAIConversation: id => request(`/api/ai/conversations/${encodeURIComponent(id)}`, {method:'DELETE'}),
+  aiUsage: () => request('/api/ai/usage'),
 };

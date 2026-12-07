@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api, saveToken, getToken, clearToken } from './api.js';
 import { DEFAULT_SETTINGS, getBuckets } from './settings.js';
 import { AnimatedValue, ToastBanner, useCardSpotlight } from './components/InteractiveEffects.jsx';
+import VaultoAI from './components/VaultoAI.jsx';
 import { useLenis } from 'lenis/react';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
@@ -947,6 +948,8 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
         </div>
       </div>
     </section>
+
+    <VaultoAI startMonth={fromMonth} endMonth={toMonth}/>
 
     <section className="activity-panel spotlight-card">
       <div className="activity-heading">
