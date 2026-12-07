@@ -1,6 +1,5 @@
 import json
 import logging
-import re
 from google import genai
 from google.genai import types
 from app.core.config import settings
@@ -18,7 +17,10 @@ def answer(message: str, history: list[dict], context: dict) -> str:
         if content:
             prompt.append(types.Content(role=role, parts=[types.Part(text=content)]))
     prompt.append(types.Content(role="user", parts=[types.Part(text=message)]))
-    lightweight = len(message) < 100 and not any(word in message.lower() for word in ("compare", "analyse", "analyze", "pattern", "recommend", "report", "unnecessary", "largest"))
+    lightweight = len(message) < 100 and not any(
+        word in message.lower()
+        for word in ("compare", "analyse", "analyze", "pattern", "recommend", "report", "unnecessary", "largest")
+    )
     selected_model = settings.gemini_lite_model if lightweight else settings.gemini_primary_model
     try:
         response = client.models.generate_content(
@@ -28,11 +30,19 @@ def answer(message: str, history: list[dict], context: dict) -> str:
         )
     except Exception as exc:
         status = getattr(exc, "code", None) or getattr(getattr(exc, "response", None), "status_code", None)
-        message = str(getattr(exc, "message", "") or exc)
-        message = re.sub(r"AIza[0-9A-Za-z_-]{20,}", "[REDACTED]", message)
-        message = re.sub(r"(?i)(api[_ -]?key|authorization|bearer)\s*[:=]?\s*\S+", r"\1 [REDACTED]", message)
-        category = "quota" if status == 429 else "permission_or_key" if status in (401, 403) else "model_or_request" if status in (400, 404, 422) else "timeout" if isinstance(exc, TimeoutError) else "upstream_or_sdk"
-        logger.error("Gemini request failed origin=Gemini category=%s upstream_status=%s model=%s safe_message=%s", category, status or "unknown", selected_model, message[:400])
+        upstream_message = str(getattr(exc, "message", "") or "")
+        is_timeout = isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower()
+        category = (
+            "location_eligibility" if status == 400 and "User location is not supported for the API use." in upstream_message
+            else "quota" if status == 429
+            else "service_unavailable" if status == 503
+            else "permission_or_key" if status in (401, 403)
+            else "model_unavailable" if status == 404
+            else "model_or_request" if status in (400, 422)
+            else "timeout" if is_timeout
+            else "network_or_sdk"
+        )
+        logger.error("Gemini request failed origin=Gemini category=%s upstream_status=%s model=%s", category, status or "unknown", selected_model)
         raise
     text = (response.text or "").strip()
     if not text:

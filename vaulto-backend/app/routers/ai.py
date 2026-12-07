@@ -16,6 +16,21 @@ router = APIRouter(prefix="/api/ai", tags=["Vaulto AI"])
 CAT_NAMES = {"income": "Income", "expense": "Expense", "savings": "Savings", "investment": "Investment", "emergency": "Emergency fund"}
 
 
+def _gemini_http_error(exc: gemini_errors.APIError) -> HTTPException:
+    code = getattr(exc, "code", None)
+    if code == 429:
+        return HTTPException(429, "Gemini quota is temporarily exhausted. Please retry later.")
+    if code == 503:
+        return HTTPException(503, "Gemini is temporarily unavailable. Please try again shortly.")
+    if code == 400 and "User location is not supported for the API use." in str(getattr(exc, "message", "") or ""):
+        return HTTPException(502, "Gemini rejected this backend request because its location is not eligible for the API. Contact support for help with the backend's network location.")
+    if code in (401, 403):
+        return HTTPException(502, "Gemini rejected the backend credentials or project permissions. Check the Gemini API configuration.")
+    if code == 404:
+        return HTTPException(502, "The configured Gemini model is unavailable. Check the model configuration.")
+    return HTTPException(502, "Vaulto AI could not reach Gemini. Please try again shortly.")
+
+
 def _month_bounds(start: str, end: str):
     if start > end:
         raise HTTPException(422, "Start month must be on or before end month")
@@ -117,11 +132,10 @@ def chat(payload: AIChatIn, db: Session = Depends(get_db), user: User = Depends(
     try:
         reply = answer(payload.message.strip(), history, context)
     except gemini_errors.APIError as exc:
-        code = getattr(exc, "code", None)
-        if code == 429:
-            raise HTTPException(429, "Gemini quota is temporarily exhausted. Your conversation is saved; please retry later.")
-        raise HTTPException(502, "Vaulto AI could not reach Gemini. Please try again shortly.")
-    except Exception:
+        raise _gemini_http_error(exc) from exc
+    except Exception as exc:
+        if isinstance(exc, TimeoutError) or "timeout" in type(exc).__name__.lower():
+            raise HTTPException(504, "Gemini took too long to respond. Please try again shortly.") from exc
         raise HTTPException(502, "Vaulto AI could not complete that request. Please try again.")
     usage_row = db.scalar(select(AIUsage).where(AIUsage.user_id == user.id, AIUsage.period == today))
     if not usage_row:
