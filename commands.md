@@ -8,7 +8,7 @@ git add -A
 
 git diff --cached --name-only
 
-git commit -m " Beautify Time Range  "
+git commit -m " Minor Changes"
 
 git push origin HEAD
 

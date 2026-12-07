@@ -687,6 +687,27 @@ function buildAnalyticsCharts(range, entries, categoryHistory) {
   return { rows, categories, incomeRows, paymentBreakdown, hasTransactions: visible.length > 0 };
 }
 
+function DatePartDropdown({ label, value, options, onChange }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const outside = event => { if (!root.current?.contains(event.target)) setOpen(false); };
+    const escape = event => { if (event.key === 'Escape') setOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', escape);
+    return () => { document.removeEventListener('pointerdown', outside); document.removeEventListener('keydown', escape); };
+  }, [open]);
+  return <div className="date-part" ref={root}>
+    <button type="button" className="date-part-trigger" aria-label={`${label}: ${options.find(option => String(option.value) === String(value))?.label || value}`} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen(current => !current)}>
+      <span>{options.find(option => String(option.value) === String(value))?.label || value}</span><ChevronDown size={13} aria-hidden="true"/>
+    </button>
+    {open && <div className="date-part-menu" role="listbox" aria-label={label}>
+      {options.map(option => <button type="button" role="option" aria-selected={String(option.value) === String(value)} key={option.value} onClick={() => { onChange(option.value); setOpen(false); }}>{option.label}</button>)}
+    </div>}
+  </div>;
+}
+
 function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEditCategory, del, busy, error, user }) {
   const selectedYear = Number(month.slice(0, 4));
   const selectedMonthValue = month.slice(5, 7);
@@ -761,8 +782,8 @@ function Overview({ data, buckets, month, onMonthChange, onSetIncome, open, onEd
         <div className="range-selector">
           {[['From', fromMonth, setFromMonth], ['To', toMonth, setToMonth]].map(([label, selected, setter]) => <div className="range-endpoint" key={label}>
             <span>{label}</span><div className="month-selector">
-              <div className="month-select-control"><select aria-label={`${label} month`} value={selected.slice(5, 7)} onChange={event => { const next = `${selected.slice(0, 4)}-${event.target.value}`; if (label === 'From' && next > toMonth) setRangeError('From month must be on or before To month.'); else { setter(next); setRangeError(''); } }}>{monthOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select><ChevronDown size={13}/></div>
-              <div className="month-select-control year-select-control"><select aria-label={`${label} year`} value={selected.slice(0, 4)} onChange={event => { const next = `${event.target.value}-${selected.slice(5, 7)}`; if (label === 'From' && next > toMonth) setRangeError('From month must be on or before To month.'); else { setter(next); setRangeError(''); } }}>{years.map(year => <option key={year} value={year}>{year}</option>)}</select><ChevronDown size={13}/></div>
+              <DatePartDropdown label={`${label} month`} value={selected.slice(5, 7)} options={monthOptions.map(option => ({ value: option.value, label: option.label }))} onChange={value => { const next = `${selected.slice(0, 4)}-${value}`; if (label === 'From' && next > toMonth) setRangeError('From month must be on or before To month.'); else { setter(next); setRangeError(''); } }}/>
+              <DatePartDropdown label={`${label} year`} value={selected.slice(0, 4)} options={years.map(year => ({ value: String(year), label: String(year) }))} onChange={value => { const next = `${value}-${selected.slice(5, 7)}`; if (label === 'From' && next > toMonth) setRangeError('From month must be on or before To month.'); else { setter(next); setRangeError(''); } }}/>
             </div>
           </div>)}
         </div>

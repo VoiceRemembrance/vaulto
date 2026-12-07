@@ -1372,4 +1372,15 @@ main { position: relative; z-index: 1; min-height: calc(100vh - 76px); }
 .range-endpoint .year-select-control select { width:54px; }
 .range-endpoint .month-select-control svg { color:#aaa; }
 .range-endpoint select option { background:#111114; color:#f4f4f5; }
+.date-part { position:relative; min-width:0; }
+.date-part-trigger { display:flex; align-items:center; justify-content:space-between; gap:7px; min-width:0; padding:3px 2px; border:0; border-radius:6px; background:transparent; color:#fff; font:600 12px Inter,sans-serif; cursor:pointer; transition:color var(--ease),background var(--ease); }
+.date-part-trigger:hover { color:#ff7775; }
+.date-part-trigger:focus-visible { outline:2px solid rgba(239,59,58,.8); outline-offset:3px; }
+.date-part-trigger svg { flex:0 0 auto; color:#a4a4ad; transition:transform .18s ease,color .18s ease; }
+.date-part-trigger[aria-expanded="true"] svg { transform:rotate(180deg); color:#ef3b3a; }
+.date-part-menu { position:absolute; z-index:120; top:calc(100% + 9px); left:50%; transform:translateX(-50%); min-width:100%; width:max-content; max-height:min(280px,45vh); overflow:auto; padding:6px; border:1px solid rgba(239,59,58,.38); border-radius:12px; background:linear-gradient(145deg,#191316,#0c0c0f 75%); box-shadow:0 16px 40px rgba(0,0,0,.65),0 0 22px rgba(239,59,58,.13); animation:date-menu-in .16s ease-out; }
+.date-part-menu button { display:block; width:100%; padding:8px 12px; border:0; border-radius:7px; background:transparent; color:#aaaab3; text-align:left; font:500 12px Inter,sans-serif; cursor:pointer; white-space:nowrap; transition:background .14s ease,color .14s ease; }
+.date-part-menu button:hover,.date-part-menu button:focus-visible { outline:0; background:rgba(239,59,58,.16); color:#fff; }
+.date-part-menu button[aria-selected="true"] { background:rgba(239,59,58,.24); color:#ff7775; font-weight:700; }
+@keyframes date-menu-in { from { opacity:0; transform:translate(-50%,-4px); } to { opacity:1; transform:translate(-50%,0); } }
 @media (max-width:700px) { .range-selector { gap:8px; padding:8px; } .range-endpoint { gap:5px; } .range-endpoint .month-selector { gap:5px; padding:7px; } .range-endpoint .month-select-control select { width:74px; font-size:11px; } .range-endpoint .year-select-control select { width:46px; } }

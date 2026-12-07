@@ -160,7 +160,7 @@ export function ScrollRevealEffects() {
               });
             }
             if (activity) {
-              const rows = [...activity.querySelectorAll('.activity-row')].slice(0, 8);
+              const rows = [...activity.querySelectorAll('.activity-row')];
               rows.forEach((row, index) => {
                 if (row.dataset.vaultoRowBound === '1') return;
                 row.dataset.vaultoRowBound = '1';
